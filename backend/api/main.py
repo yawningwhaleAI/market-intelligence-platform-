@@ -13,7 +13,7 @@ import httpx
 import yaml
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response as PlainResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -21,13 +21,14 @@ from .ai_providers import suggest_with_providers
 from .credentials import decrypt_secret, encrypt_secret
 from .pricing import estimate_scan
 from .research import observation_row, build_actor_jobs
+from ..processors.compare import build_report, to_csv
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-PUBLIC = ROOT / "public"
+WEB = ROOT / "web"  # not public/: Vercel reserves that folder for its own CDN
 load_dotenv(ROOT / ".env", override=False)
 app = FastAPI(title="Scoutwise", version="0.1.0")
-app.mount("/static", StaticFiles(directory=PUBLIC), name="static")
+app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
 class Brief(BaseModel):
@@ -71,14 +72,14 @@ class StartScan(BaseModel):
 
 @app.get("/")
 def home():
-    return FileResponse(PUBLIC / "index.html")
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/auth/callback")
 def auth_callback():
     # Supabase redirects the verified session to the SPA, which exchanges it
     # for HttpOnly cookies through the authenticated session endpoint below.
-    return FileResponse(PUBLIC / "index.html")
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/api/health")
@@ -691,3 +692,61 @@ async def get_scan(scan_id: UUID, request: Request, offset: int = 0, limit: int 
         "actual_cost_usd": actual_cost, "active": active, "offset": page_offset if runs else 0,
         "limit": min(max(limit, 1), 200),
     }
+
+
+REPORT_ROW_LIMIT = 10000
+
+
+async def _scan_items(scan_id: UUID, user_id: str, access: str) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
+    """Saved scan plus all of its observation rows (no Apify calls)."""
+    scans, _ = await _supabase_rest(
+        "GET", "research_scans", access,
+        params={"select": "id,project_id,status,estimate,scope,created_at,completed_at", "id": f"eq.{scan_id}", "user_id": f"eq.{user_id}", "limit": "1"},
+    )
+    if not scans:
+        raise HTTPException(status_code=404, detail="Research scan not found.")
+    runs, _ = await _supabase_rest(
+        "GET", "research_runs", access,
+        params={"select": "id", "scan_id": f"eq.{scan_id}", "user_id": f"eq.{user_id}", "limit": "100"},
+    )
+    run_ids = [row["id"] for row in runs or []]
+    items: list[dict[str, Any]] = []
+    page = 1000
+    while run_ids and len(items) < REPORT_ROW_LIMIT:
+        rows, _ = await _supabase_rest(
+            "GET", "market_observations", access,
+            params={"select": "platform,observed_at,payload->normalized,payload->run_scope,source_url", "user_id": f"eq.{user_id}",
+                    "run_id": "in.(" + ",".join(run_ids) + ")", "order": "run_id.asc,item_index.asc",
+                    "limit": str(page), "offset": str(len(items))},
+        )
+        rows = rows or []
+        items.extend({
+            "platform": row.get("platform"), "observed_at": row.get("observed_at"), "source_url": row.get("source_url"),
+            "normalized": row.get("normalized") or {}, "run_scope": row.get("run_scope") or {},
+        } for row in rows)
+        if len(rows) < page:
+            break
+    truncated = len(items) >= REPORT_ROW_LIMIT
+    return scans[0], items[:REPORT_ROW_LIMIT], truncated
+
+
+@app.get("/api/scans/{scan_id}/report")
+async def scan_report(scan_id: UUID, request: Request):
+    """Competitor price comparison computed from the scan's saved rows."""
+    user, access = await _require_user(request)
+    scan, items, truncated = await _scan_items(scan_id, user["id"], access)
+    report = build_report(items)
+    report["scan"] = {"id": scan["id"], "status": scan.get("status"), "created_at": scan.get("created_at"), "scope": scan.get("scope") or {}}
+    report["truncated"] = truncated
+    return report
+
+
+@app.get("/api/scans/{scan_id}/export.csv")
+async def scan_export(scan_id: UUID, request: Request):
+    user, access = await _require_user(request)
+    scan, items, _ = await _scan_items(scan_id, user["id"], access)
+    stamp = str(scan.get("created_at") or "")[:10] or "scan"
+    return PlainResponse(
+        content="\ufeff" + to_csv(items), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="scoutwise-{stamp}-{str(scan_id)[:8]}.csv"', "Cache-Control": "no-store"},
+    )

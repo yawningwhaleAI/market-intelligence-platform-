@@ -1,8 +1,9 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "index.py": { "maxDuration": 30 }
-  },
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.py" }
-  ]
+    "index.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{tests/**,supabase/**,*.md,.env*}"
+    }
+  }
 }

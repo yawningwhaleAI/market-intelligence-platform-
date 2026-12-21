@@ -2,7 +2,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from api.main import app
+from backend.api.main import app
 
 
 class ApiTests(unittest.TestCase):

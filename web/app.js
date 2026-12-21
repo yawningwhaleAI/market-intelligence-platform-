@@ -3,7 +3,7 @@ const state = {
   authenticated: false, authConfigured: false, authMode: 'signup', estimate: null,
   projectId: null, plan: null, scanId: null, scanTimer: null, scanKey: null,
   apifyConnected: false, retryRun: false, hydrating: false, saveTimer: null,
-  savePromise: null, itemOffset: 0
+  savePromise: null, itemOffset: 0, report: null, reportScanId: null, reportTab: 'brands'
 };
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -28,10 +28,10 @@ function showDashboard() {
   $('#workspace').hidden = false; $('#wizard').hidden = true;
   $('#workspace-guest').hidden = state.authenticated;
   $('#workspace-home').hidden = !state.authenticated;
-  $('#plan-detail').hidden = true;
+  $('#plan-detail').hidden = true; document.body.classList.remove('results-wide');
 }
 function showWizard() {
-  $('#workspace').hidden = true; $('#wizard').hidden = false;
+  $('#workspace').hidden = true; $('#wizard').hidden = false; document.body.classList.remove('results-wide');
   paintStep();
 }
 function openAuth(mode = 'signup') {
@@ -131,8 +131,8 @@ async function loadEstimate() {
   try {
     const result = await api('/api/estimate', {platforms, queries:phrases, locations:state.locations, max_items_per_query:+$('#depth').value, spend_cap_usd:+$('#budget').value});
     state.estimate = result;
-    $('#estimate-card').innerHTML = `<div class="estimate-top"><div><small>ESTIMATED ACTOR COST</small><strong>$${Number(result.estimated_cost_usd).toFixed(2)}</strong><span>Buffered estimate: $${Number(result.buffered_estimate_usd).toFixed(2)}</span></div><div class="budget-state ${result.within_cap ? 'ok' : 'over'}">${result.within_cap ? 'Within' : 'Over'} your $${Number(result.spend_cap_usd).toFixed(2)} cap</div></div><div class="estimate-lines">${result.platforms.map(platform => `<div><span>${esc(platform.platform)} <small>${esc(platform.scope)} · ${platform.queries} phrases × ${platform.locations} area${platform.locations === 1 ? '' : 's'}</small></span><b>$${Number(platform.buffered_estimate_usd).toFixed(2)}</b></div>`).join('')}</div><p class="estimate-note">${esc(result.cost_basis)} ${esc(result.coverage_note)}</p>${!result.within_cap ? '<div class="notice warn">Try fewer localities, fewer phrases, or a lower result depth to bring the estimate under budget.</div>' : ''}`;
-    $('#create-plan').disabled = !result.within_cap;
+    $('#estimate-card').innerHTML = `<div class="estimate-top"><div><small>ESTIMATED ACTOR COST</small><strong>$${Number(result.estimated_cost_usd).toFixed(2)}</strong><span>Buffered estimate: $${Number(result.buffered_estimate_usd).toFixed(2)}</span></div><div class="budget-state ${result.within_cap ? 'ok' : 'over'}">${result.within_cap ? 'Within' : 'Over'} your $${Number(result.spend_cap_usd).toFixed(2)} cap</div></div><div class="estimate-lines">${result.platforms.map(platform => `<div><span>${esc(platform.platform)} <small>${esc(platform.scope)} · ${platform.queries} phrases × ${platform.locations} area${platform.locations === 1 ? '' : 's'} · up to ${platform.estimated_results} results · ${platform.actor_runs} actor run${platform.actor_runs === 1 ? '' : 's'}${platform.price_verified ? '' : ' · price unconfirmed'}</small></span><b>$${Number(platform.buffered_estimate_usd).toFixed(2)}</b></div>`).join('')}</div><p class="estimate-note">${esc(result.cost_basis)} ${esc(result.coverage_note)}</p>${(result.issues || []).length ? `<div class="notice warn"><span>ⓘ</span><span>Fix these before running: ${(result.issues || []).map(esc).join(' ')}</span></div>` : ''}${!result.within_cap ? '<div class="notice warn">Try fewer localities, fewer phrases, or a lower result depth to bring the estimate under budget.</div>' : ''}`;
+    $('#create-plan').disabled = !result.within_cap || result.ready === false;
   } catch (error) { $('#estimate-card').innerHTML = `<div class="notice warn">${esc(error.message)}</div>`; $('#create-plan').disabled = true; }
 }
 function currentPlanPayload() {
@@ -244,7 +244,7 @@ async function openPlan(projectId) {
   try {
     const data = await api(`/api/plans/${projectId}`);
     state.plan = data.plan; state.projectId = projectId;
-    $('#workspace-home').hidden = true; $('#plan-detail').hidden = false;
+    $('#workspace-home').hidden = true; $('#plan-detail').hidden = false; document.body.classList.add('results-wide');
     $('#detail-name').textContent = data.plan.brief?.product || data.plan.name;
     const scope = data.plan.scope || {};
     $('#detail-summary').textContent = `${(scope.platforms || []).join(', ') || 'No marketplaces selected'} · ${(scope.queries || []).length} search phrases · ${(scope.locations || []).length} localities`;
@@ -271,7 +271,7 @@ function renderScan(data, append = false) {
   const items = data.items || [];
   const resultRows = items.map(item => {
     const fields = item.normalized || {}, local = item.run_scope?.location;
-    const coverage = Array.isArray(local) ? local.map(place => `${place.name}, ${place.city}`).join(' · ') : local ? `${local.name}, ${local.city}` : 'National';
+    const coverage = fields.location_raw ? fields.location_raw : Array.isArray(local) ? local.map(place => `${place.name}, ${place.city}`).join(' · ') : local ? `${local.name}, ${local.city}` : 'National';
     const name = fields.product_name_raw || fields.title || 'Product';
     const url = productLink(item.source_url);
     return `<tr><td>${esc(item.platform)}</td><td>${esc(coverage)}</td><td>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : esc(name)}</td><td>${esc(fields.brand_raw || '—')}</td><td>${esc(fields.pack_size_raw || '—')}</td><td>${esc(money(fields.price_raw))}</td><td>${esc(money(fields.mrp_raw))}</td><td>${esc(fields.rating_raw ?? '—')}</td><td>${esc(fields.stock_status_raw ?? '—')}</td></tr>`;
@@ -280,15 +280,50 @@ function renderScan(data, append = false) {
   const errors = errorRuns.length ? `<ul class="run-errors">${errorRuns.map(run => `<li>${esc(run.platform)}: ${esc(run.error_message)} ${run.actor_run_id ? `<a href="https://console.apify.com/actors/runs/${esc(run.actor_run_id)}" target="_blank" rel="noopener noreferrer">Open Apify run</a>` : ''}</li>`).join('')}</ul>` : '';
   const nextOffset = data.offset + items.length;
   const more = data.items_total > nextOffset ? `<button class="outline" id="load-more" type="button">Load more results</button>` : '';
-  target.innerHTML = `<h3>Scan results <span class="status-pill ${esc(scan.status)}">${esc(statusLabel(scan.status))}</span></h3><div class="scan-summary">${esc(stateText)} ${data.item_count} product rows saved · estimated $${Number(scan.estimate?.estimated_cost_usd || 0).toFixed(2)} · actual Apify charge so far $${Number(data.actual_cost_usd || 0).toFixed(2)}.</div>${errors}${table}<div class="actions">${data.items_total > 0 ? `<span class="action-note">Showing ${Math.min(nextOffset, data.items_total)} of ${data.items_total} saved results</span>` : '<span></span>'}${more}</div>`;
+  const canCompare = !data.active && data.items_total > 0;
+  const exportLink = data.items_total > 0 ? `<a class="outline export-link" href="/api/scans/${esc(scan.id)}/export.csv" download>Download CSV</a>` : '';
+  target.innerHTML = `<div class="results-head"><h3>Scan results <span class="status-pill ${esc(scan.status)}">${esc(statusLabel(scan.status))}</span></h3>${exportLink}</div><div class="scan-summary">${esc(stateText)} ${data.item_count} product rows saved · estimated $${Number(scan.estimate?.estimated_cost_usd || 0).toFixed(2)} · actual Apify charge so far $${Number(data.actual_cost_usd || 0).toFixed(2)}.</div>${errors}<div id="report-area"></div><div id="rows-area">${table}<div class="actions">${data.items_total > 0 ? `<span class="action-note">Showing ${Math.min(nextOffset, data.items_total)} of ${data.items_total} saved results</span>` : '<span></span>'}${more}</div></div>`;
+  if (canCompare) loadReport(scan.id);
   const loadMore = $('#load-more');
   if (loadMore) loadMore.onclick = async () => { state.itemOffset = nextOffset; await refreshScan(false); };
   if (data.active) {
     clearTimeout(state.scanTimer); state.scanTimer = setTimeout(() => refreshScan(false), 5000);
   } else { clearTimeout(state.scanTimer); state.scanTimer = null; }
 }
+async function loadReport(scanId) {
+  const area = $('#report-area'); if (!area) return;
+  if (state.reportScanId === scanId && state.report) { renderReport(); return; }
+  area.innerHTML = '<div class="skeleton">Building the competitor price comparison…</div>';
+  try {
+    const report = await api(`/api/scans/${scanId}/report`);
+    if (state.scanId !== scanId) return;
+    state.report = report; state.reportScanId = scanId; renderReport();
+  } catch (error) { area.innerHTML = `<div class="notice warn">${esc(error.message)}</div>`; }
+}
+function pct(value) { return value === null || value === undefined ? '—' : `${Number(value).toLocaleString('en-IN', {maximumFractionDigits:1})}%`; }
+function platformName(id) { return ({blinkit:'Blinkit', zepto:'Zepto', instamart:'Instamart', amazon:'Amazon', flipkart:'Flipkart'})[id] || id; }
+function linked(text, url) { const safe = productLink(url); return safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text); }
+function renderReport() {
+  const area = $('#report-area'), report = state.report; if (!area || !report) return;
+  const s = report.summary, tab = state.reportTab;
+  const tabs = [['brands', `Brand prices (${report.brands_total})`], ['markets', `By platform & locality (${report.markets.length})`], ['gaps', `Price gaps (${report.price_gaps_total})`], ['rows', 'All rows']];
+  const kpis = `<div class="kpis"><div><small>PRODUCTS PRICED</small><b>${s.priced_rows}</b><span>of ${s.rows} rows</span></div><div><small>BRANDS</small><b>${s.brands}</b><span>${s.platforms.map(platformName).join(', ')}</span></div><div><small>LOCALITIES</small><b>${s.localities.length}</b><span>${esc(s.localities.slice(0, 3).join(' · '))}${s.localities.length > 3 ? '…' : ''}</span></div><div><small>MEDIAN PRICE</small><b>${esc(money(s.median_price))}</b><span>${esc(money(s.min_price))} – ${esc(money(s.max_price))}</span></div></div>`;
+  let body = '';
+  if (tab === 'brands') {
+    body = report.brands.length ? `<div class="results-wrap"><table class="results-table"><thead><tr><th>Brand</th><th>Listings</th><th>Platforms</th><th>Lowest</th><th>Median</th><th>Highest</th><th>Median off MRP</th><th>Unit price</th><th>Rating</th><th>In stock</th></tr></thead><tbody>${report.brands.map(b => `<tr><td><b>${esc(b.brand)}</b>${b.inferred ? ' <small class="muted-tag" title="Read from the product title; the actor returned no brand">inferred</small>' : ''}</td><td>${b.listings}<small class="cell-sub">${b.localities} area${b.localities === 1 ? '' : 's'}</small></td><td>${esc(b.platforms.map(platformName).join(', '))}</td><td>${esc(money(b.min_price))}</td><td><b>${esc(money(b.median_price))}</b></td><td>${esc(money(b.max_price))}</td><td>${esc(pct(b.median_discount_pct))}</td><td>${b.median_unit_price === null ? '—' : `${esc(money(b.median_unit_price))}<small class="cell-sub">${esc(b.unit_basis)}</small>`}</td><td>${esc(b.avg_rating ?? '—')}</td><td>${esc(pct(b.in_stock_pct))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="result-empty">No priced rows to compare yet.</div>';
+  } else if (tab === 'markets') {
+    body = `<div class="results-wrap"><table class="results-table"><thead><tr><th>Platform</th><th>Locality</th><th>Listings</th><th>Brands</th><th>Median price</th><th>Median off MRP</th><th>In stock</th><th>Cheapest listing</th></tr></thead><tbody>${report.markets.map(m => `<tr><td>${esc(platformName(m.platform))}</td><td>${esc(m.locality)}</td><td>${m.listings}</td><td>${m.brands}</td><td><b>${esc(money(m.median_price))}</b></td><td>${esc(pct(m.median_discount_pct))}</td><td>${esc(pct(m.in_stock_pct))}</td><td>${m.cheapest ? `${linked(m.cheapest.product, m.cheapest.url)}<small class="cell-sub">${esc(m.cheapest.brand)} · ${esc(money(m.cheapest.price))}</small>` : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  } else if (tab === 'gaps') {
+    body = report.price_gaps.length ? `<div class="gap-list">${report.price_gaps.map(g => `<article class="gap-card"><div class="gap-head"><div><b>${esc(g.product)}</b><small>${esc(g.brand)}${g.pack ? ` · ${esc(g.pack)}` : ''}${g.cross_platform ? ' · across platforms' : ' · across localities'}</small></div><span class="gap-spread">${esc(money(g.spread))} <small>(${esc(pct(g.spread_pct))})</small></span></div><div class="gap-offers">${g.offers.map(o => `<div class="gap-offer"><span>${esc(platformName(o.platform))} · ${esc(o.locality)}${o.in_stock === false ? ' <small class="muted-tag">out of stock</small>' : ''}</span><i style="--w:${g.max_price > g.min_price ? Math.round(12 + 88 * (o.price - g.min_price) / (g.max_price - g.min_price)) : 100}%"></i><b>${linked(money(o.price), o.url)}</b></div>`).join('')}</div></article>`).join('')}</div>` : `<div class="result-empty">${s.price_parity ? `${s.price_parity} matched product${s.price_parity === 1 ? ' had' : 's had'} the same price everywhere it was found. ` : ''}No product showed a price difference across platforms or localities with a matching name and pack size. Add localities or platforms to compare more of the same products.</div>`;
+  if (tab === 'gaps' && report.price_gaps.length && s.price_parity) body += `<p class="estimate-note">${s.price_parity} more matched product${s.price_parity === 1 ? ' had' : 's had'} the same price everywhere it was found.</p>`;
+  }
+  area.innerHTML = `${kpis}<div class="report-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>${body}${tab !== 'rows' ? `<p class="estimate-note">${report.notes.map(esc).join(' ')}${report.truncated ? ' Only the first 10,000 rows are included.' : ''}</p>` : ''}`;
+  $('#rows-area').hidden = tab !== 'rows';
+  area.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { state.reportTab = button.dataset.tab; renderReport(); });
+}
 async function openScan(scanId) {
-  state.scanId = scanId; state.itemOffset = 0; $('#scan-results').hidden = false;
+  state.scanId = scanId; state.itemOffset = 0; state.reportTab = 'brands'; $('#scan-results').hidden = false;
+  if (state.reportScanId !== scanId) { state.report = null; state.reportScanId = null; }
   $('#scan-results').innerHTML = '<div class="skeleton">Checking Apify run status and loading saved results…</div>';
   await refreshScan(false);
 }
