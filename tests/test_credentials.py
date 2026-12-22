@@ -1,7 +1,7 @@
 import base64
 import unittest
 
-from api.credentials import decrypt_secret, encrypt_secret
+from backend.api.credentials import decrypt_secret, encrypt_secret
 
 
 class CredentialTests(unittest.TestCase):
@@ -23,3 +23,4 @@ class CredentialTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -1,6 +1,6 @@
 import unittest
 
-from api.pricing import estimate_scan
+from backend.api.pricing import estimate_scan
 
 
 class PricingTests(unittest.TestCase):
@@ -30,3 +30,4 @@ class PricingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

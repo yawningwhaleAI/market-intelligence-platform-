@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from api.ai_providers import suggest_with_providers
+from backend.api.ai_providers import suggest_with_providers
 
 
 class AIProviderTests(unittest.TestCase):
@@ -49,3 +49,4 @@ class AIProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

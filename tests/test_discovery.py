@@ -1,6 +1,6 @@
 import unittest
 
-from api.discovery import suggest_scope
+from backend.api.discovery import suggest_scope
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -22,3 +22,4 @@ class DiscoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
