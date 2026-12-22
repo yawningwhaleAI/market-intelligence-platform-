@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any, Awaitable, Callable
@@ -11,6 +12,8 @@ import httpx
 
 from .discovery import suggest_scope
 
+logger = logging.getLogger("scoutwise.ai")
+
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"  # current stable Flash model (checked Dec 2026); override with GEMINI_MODEL
 
@@ -18,10 +21,29 @@ PostJson = Callable[[str, dict[str, str], dict[str, Any]], Awaitable[dict[str, A
 
 
 async def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(14.0, connect=5.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=5.0)) as client:
         response = await client.post(url, headers=headers, json=payload)
         response.raise_for_status()
         return response.json()
+
+
+def _failure_reason(exc: Exception, key: str) -> str:
+    """Short, credential-free description of a provider failure for server logs."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        detail = ""
+        try:
+            error = exc.response.json().get("error", {})
+            detail = f"{error.get('status', '')} {error.get('message', '')}".strip() if isinstance(error, dict) else str(error)
+        except Exception:
+            detail = exc.response.text[:200]
+        reason = f"HTTP {exc.response.status_code} {detail}"
+    elif isinstance(exc, httpx.TimeoutException):
+        reason = "timed out"
+    else:
+        reason = f"{type(exc).__name__}: {exc}"
+    if key:
+        reason = reason.replace(key, "[redacted]")
+    return " ".join(reason.split())[:300]
 
 
 def _providers(environ: dict[str, str]) -> list[tuple[str, str, str]]:
@@ -149,8 +171,9 @@ async def suggest_with_providers(
             response = await request(url, headers, payload)
             result = _normalise(_parse_json(_json_text(provider, response)), fallback)
             return {**result, "source": "ai", "provider": provider}
-        except Exception:
-            # Provider errors may include request credentials. Keep them out of logs/responses.
+        except Exception as exc:
+            # Log only a redacted reason; never the request, headers or key.
+            logger.warning("AI provider %s (%s) failed: %s", provider, model, _failure_reason(exc, key))
             continue
     return {**fallback, "source": "rule_based_fallback", "provider": None}
 
@@ -217,7 +240,8 @@ async def analyse_with_providers(
             url, headers, payload = _build_request(provider, key, model, ANALYSIS_SYSTEM, user, 1200)
             response = await request(url, headers, payload)
             return {**_analysis_result(_parse_json(_json_text(provider, response))), "provider": provider, "model": model}
-        except Exception:
-            # Provider errors may include request credentials. Keep them out of logs/responses.
+        except Exception as exc:
+            # Log only a redacted reason; never the request, headers or key.
+            logger.warning("AI provider %s (%s) failed: %s", provider, model, _failure_reason(exc, key))
             continue
     return None

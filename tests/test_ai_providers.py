@@ -84,10 +84,13 @@ class AIProviderTests(unittest.TestCase):
     def test_analysis_returns_none_without_provider_or_on_failure(self):
         self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={})))
 
-        async def broken(url, headers, payload):
-            raise RuntimeError("boom")
+        async def leaky(url, headers, payload):
+            raise RuntimeError("bad key secret-k")
 
-        self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={"GEMINI_API_KEY": "k"}, post_json=broken)))
+        with self.assertLogs("scoutwise.ai", "WARNING") as logs:
+            self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={"GEMINI_API_KEY": "secret-k"}, post_json=leaky)))
+        self.assertIn("gemini", logs.output[0])
+        self.assertNotIn("secret-k", logs.output[0])
 
 
 if __name__ == "__main__":
