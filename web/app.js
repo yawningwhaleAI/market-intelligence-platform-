@@ -245,7 +245,9 @@ async function openPlan(projectId) {
   try {
     const data = await api(`/api/plans/${projectId}`);
     state.plan = data.plan; state.projectId = projectId;
+    $('#wizard').hidden = true; $('#workspace').hidden = false; $('#workspace-guest').hidden = true;
     $('#workspace-home').hidden = true; $('#plan-detail').hidden = false; document.body.classList.add('results-wide');
+    window.scrollTo({top: 0, behavior: 'smooth'});
     $('#detail-name').textContent = data.plan.brief?.product || data.plan.name;
     const scope = data.plan.scope || {};
     $('#detail-summary').textContent = `${(scope.platforms || []).join(', ') || 'No marketplaces selected'} · ${(scope.queries || []).length} search phrases · ${(scope.locations || []).length} localities`;
