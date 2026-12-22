@@ -30,7 +30,7 @@ Apify connections require the encryption key to be configured. User tokens are v
 Vercel detects the FastAPI app from `requirements.txt` and `index.py`; `.python-version` pins Python 3.12. The frontend lives in `web/` (not `public/`, which Vercel serves separately) and is mounted at `/static`.
 
 1. Import the repository as a Vercel project (framework preset: FastAPI).
-2. In Project Settings → Environment Variables, add `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SCOUTWISE_CREDENTIAL_ENCRYPTION_KEY`, and `SCOUTWISE_SITE_URL` set to the deployment's https URL. Do not set `ENVIRONMENT=development` there: production cookies must be `Secure`. Optional: the AI provider keys and `SCOUTWISE_DEFAULT_RUN_CAP_USD`.
+2. In Project Settings → Environment Variables, add `SUPABASE_URL`, `SUPABASE_ANON_KEY` (or connect Supabase from the Vercel Marketplace; its `SCOUTWISE_SUPABASE_URL` and `SCOUTWISE_SUPABASE_ANON_KEY` names are also read), `SCOUTWISE_CREDENTIAL_ENCRYPTION_KEY`, and `SCOUTWISE_SITE_URL` set to the deployment's https URL. Do not set `ENVIRONMENT=development` there: production cookies must be `Secure`. Optional: the AI provider keys and `SCOUTWISE_DEFAULT_RUN_CAP_USD`.
 3. In Supabase → Authentication → URL Configuration, add `<SCOUTWISE_SITE_URL>/auth/callback` to the redirect URLs.
 4. Keep the same encryption key across deployments, or saved Apify connections can no longer be decrypted and users must reconnect.
 

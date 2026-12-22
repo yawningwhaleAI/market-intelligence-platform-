@@ -182,17 +182,34 @@ async def session(request: Request, response: Response):
     return {"authenticated": bool(user), "auth_configured": True, "email": (user or {}).get("email")}
 
 
+def _env_first(*names: str) -> str:
+    """Return the first non-empty variable. The Vercel Supabase integration may add a prefix."""
+    for name in names:
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _supabase_base_url() -> str:
+    return _env_first("SUPABASE_URL", "SCOUTWISE_SUPABASE_URL").rstrip("/")
+
+
+def _supabase_anon_key() -> str:
+    return _env_first("SUPABASE_ANON_KEY", "SCOUTWISE_SUPABASE_ANON_KEY")
+
+
 def _supabase_configured() -> bool:
-    return bool(os.getenv("SUPABASE_URL", "").strip() and os.getenv("SUPABASE_ANON_KEY", "").strip())
+    return bool(_supabase_base_url() and _supabase_anon_key())
 
 
 def _supabase_headers(token: str | None = None) -> dict[str, str]:
-    key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    key = _supabase_anon_key()
     return {"apikey": key, "Authorization": f"Bearer {token or key}", "Content-Type": "application/json"}
 
 
 def _supabase_url(path: str) -> str:
-    return os.getenv("SUPABASE_URL", "").strip().rstrip("/") + path
+    return _supabase_base_url() + path
 
 
 async def _require_user(request: Request) -> tuple[dict[str, Any], str]:

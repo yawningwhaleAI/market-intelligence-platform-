@@ -140,7 +140,7 @@ The real `.env` must stay local and must never be committed or pasted into chat.
 
 ## Verification and repository state
 
-The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 25 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 21 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
+The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 26 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 21 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
 
 ## Suggested next steps
 

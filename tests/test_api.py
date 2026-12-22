@@ -29,6 +29,19 @@ class ApiTests(unittest.TestCase):
         if not __import__("os").getenv("SUPABASE_URL"):
             self.assertEqual(result.status_code, 503)
 
+    def test_supabase_prefixed_variable_names(self):
+        from unittest import mock
+        from backend.api import main
+        prefixed = {"SCOUTWISE_SUPABASE_URL": "https://abc.supabase.co/", "SCOUTWISE_SUPABASE_ANON_KEY": "anon-key"}
+        with mock.patch.dict("os.environ", prefixed, clear=False):
+            for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY"):
+                __import__("os").environ.pop(name, None)
+            self.assertTrue(main._supabase_configured())
+            self.assertEqual(main._supabase_url("/auth/v1/signup"), "https://abc.supabase.co/auth/v1/signup")
+            self.assertEqual(main._supabase_headers()["apikey"], "anon-key")
+        with mock.patch.dict("os.environ", {**prefixed, "SUPABASE_URL": "https://plain.supabase.co", "SUPABASE_ANON_KEY": "plain"}, clear=False):
+            self.assertEqual(main._supabase_url(""), "https://plain.supabase.co")
+
 
 if __name__ == "__main__":
     unittest.main()
