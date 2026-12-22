@@ -1,4 +1,5 @@
 const state = {
+  aiProviders: [], insights: {}, insightsBusy: false,
   step: 0, meta: null, suggestions: null, platforms: new Set(), locations: [],
   authenticated: false, authConfigured: false, authMode: 'signup', estimate: null,
   projectId: null, plan: null, scanId: null, scanTimer: null, scanKey: null,
@@ -317,9 +318,26 @@ function renderReport() {
     body = report.price_gaps.length ? `<div class="gap-list">${report.price_gaps.map(g => `<article class="gap-card"><div class="gap-head"><div><b>${esc(g.product)}</b><small>${esc(g.brand)}${g.pack ? ` · ${esc(g.pack)}` : ''}${g.cross_platform ? ' · across platforms' : ' · across localities'}</small></div><span class="gap-spread">${esc(money(g.spread))} <small>(${esc(pct(g.spread_pct))})</small></span></div><div class="gap-offers">${g.offers.map(o => `<div class="gap-offer"><span>${esc(platformName(o.platform))} · ${esc(o.locality)}${o.in_stock === false ? ' <small class="muted-tag">out of stock</small>' : ''}</span><i style="--w:${g.max_price > g.min_price ? Math.round(12 + 88 * (o.price - g.min_price) / (g.max_price - g.min_price)) : 100}%"></i><b>${linked(money(o.price), o.url)}</b></div>`).join('')}</div></article>`).join('')}</div>` : `<div class="result-empty">${s.price_parity ? `${s.price_parity} matched product${s.price_parity === 1 ? ' had' : 's had'} the same price everywhere it was found. ` : ''}No product showed a price difference across platforms or localities with a matching name and pack size. Add localities or platforms to compare more of the same products.</div>`;
   if (tab === 'gaps' && report.price_gaps.length && s.price_parity) body += `<p class="estimate-note">${s.price_parity} more matched product${s.price_parity === 1 ? ' had' : 's had'} the same price everywhere it was found.</p>`;
   }
-  area.innerHTML = `${kpis}<div class="report-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>${body}${tab !== 'rows' ? `<p class="estimate-note">${report.notes.map(esc).join(' ')}${report.truncated ? ' Only the first 10,000 rows are included.' : ''}</p>` : ''}`;
+  area.innerHTML = `${kpis}${insightsCard()}<div class="report-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('')}</div>${body}${tab !== 'rows' ? `<p class="estimate-note">${report.notes.map(esc).join(' ')}${report.truncated ? ' Only the first 10,000 rows are included.' : ''}</p>` : ''}`;
   $('#rows-area').hidden = tab !== 'rows';
   area.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => { state.reportTab = button.dataset.tab; renderReport(); });
+  const analyse = $('#run-insights'); if (analyse) analyse.onclick = runInsights;
+}
+function insightsCard() {
+  if (!state.aiProviders.length) return '';
+  const id = state.reportScanId, result = state.insights[id];
+  const name = state.aiProviders[0] === 'gemini' ? 'Gemini' : 'AI';
+  if (!result) return `<section class="insights-card"><div><small>AI ANALYSIS</small><p>Ask ${name} to summarise what this scan shows: pricing patterns, gaps and ideas to test. It reads only the comparison figures above.</p></div><button type="button" class="outline" id="run-insights" ${state.insightsBusy ? 'disabled' : ''}>${state.insightsBusy ? 'Analysing…' : `Analyse with ${name}`}</button></section>`;
+  if (result.error) return `<section class="insights-card"><div><small>AI ANALYSIS</small><p class="notice warn">${esc(result.error)}</p></div><button type="button" class="outline" id="run-insights">Try again</button></section>`;
+  const list = (title, items) => items && items.length ? `<h4>${title}</h4><ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '';
+  return `<section class="insights-card done"><div><small>AI ANALYSIS · ${esc(result.provider === 'gemini' ? 'Gemini' : result.provider)} · based on ${result.based_on_rows} priced rows</small><p class="insights-headline">${esc(result.headline)}</p>${list('What the data shows', result.findings)}${list('Ideas to test', result.opportunities)}${list('Keep in mind', result.watch_outs)}<p class="estimate-note">AI-generated from the figures in this report. Check the tables and product links before acting on it.</p></div></section>`;
+}
+async function runInsights() {
+  const id = state.reportScanId; if (!id || state.insightsBusy) return;
+  state.insightsBusy = true; renderReport();
+  try { state.insights[id] = await api(`/api/scans/${id}/insights`, {}); }
+  catch (error) { state.insights[id] = {error: error.message}; }
+  finally { state.insightsBusy = false; if (state.reportScanId === id) renderReport(); }
 }
 async function openScan(scanId) {
   state.scanId = scanId; state.itemOffset = 0; state.reportTab = 'brands'; $('#scan-results').hidden = false;
@@ -407,7 +425,7 @@ async function boot() {
     state.authenticated = session.authenticated; state.authConfigured = session.auth_configured;
     $('#signin').textContent = session.authenticated ? 'My research' : 'Sign in';
     if (!session.auth_configured) $('#signin').title = 'Supabase Auth is not configured yet';
-    const providers = integrations.ai_providers || [];
+    const providers = integrations.ai_providers || []; state.aiProviders = providers;
     $('#integration-note').textContent = providers.length ? `AI suggestions are routed through ${providers.join(' → ')}. Built-in suggestions remain available as a fallback.` : 'Suggestions use Scoutwise’s built-in category templates.';
     showDashboard();
     if (state.authenticated) await loadWorkspace();

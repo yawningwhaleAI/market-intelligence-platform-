@@ -43,6 +43,32 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(main._supabase_url(""), "https://plain.supabase.co")
 
 
+    def test_scan_insights_route(self):
+        from unittest import mock
+        from backend.api import main
+        scan_id = "00000000-0000-0000-0000-000000000001"
+        self.assertEqual(self.client.post(f"/api/scans/{scan_id}/insights").status_code, 401)
+        items = [{"platform": "blinkit", "observed_at": None, "source_url": None, "normalized": {"product_name_raw": "A 100g", "brand_raw": "A", "price_raw": 100}, "run_scope": {"location": {"name": "Indiranagar"}}}]
+
+        async def fake_user(request):
+            return {"id": "u1"}, "token"
+
+        async def fake_items(scan_id, user_id, access):
+            return {"id": scan_id, "status": "succeeded", "scope": {"queries": ["a"]}}, items, False
+
+        async def fake_analyse(report, scope):
+            return {"headline": "h", "findings": [], "opportunities": [], "watch_outs": [], "provider": "gemini", "model": "m"}
+
+        with mock.patch.object(main, "_require_user", fake_user), mock.patch.object(main, "_scan_items", fake_items), \
+                mock.patch.object(main, "analyse_with_providers", fake_analyse):
+            with mock.patch.object(main, "configured_provider_names", lambda: []):
+                self.assertEqual(self.client.post(f"/api/scans/{scan_id}/insights").status_code, 503)
+            with mock.patch.object(main, "configured_provider_names", lambda: ["gemini"]):
+                result = self.client.post(f"/api/scans/{scan_id}/insights")
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["headline"], "h")
+
+
 if __name__ == "__main__":
     unittest.main()
 

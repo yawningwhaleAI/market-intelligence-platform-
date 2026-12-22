@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, Response as PlainResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .ai_providers import suggest_with_providers
+from .ai_providers import analyse_with_providers, configured_provider_names, suggest_with_providers
 from .credentials import decrypt_secret, encrypt_secret
 from .pricing import estimate_scan
 from .research import observation_row, build_actor_jobs
@@ -756,6 +756,24 @@ async def scan_report(scan_id: UUID, request: Request):
     report["scan"] = {"id": scan["id"], "status": scan.get("status"), "created_at": scan.get("created_at"), "scope": scan.get("scope") or {}}
     report["truncated"] = truncated
     return report
+
+
+@app.post("/api/scans/{scan_id}/insights")
+async def scan_insights(scan_id: UUID, request: Request):
+    """AI reading of the price comparison. Sends only the aggregated report, never raw rows or credentials."""
+    user, access = await _require_user(request)
+    if not configured_provider_names():
+        raise HTTPException(status_code=503, detail="No AI provider is configured. Add GEMINI_API_KEY or OPENROUTER_API_KEY on the server.")
+    scan, items, _ = await _scan_items(scan_id, user["id"], access)
+    if scan.get("status") in {"queued", "running"}:
+        raise HTTPException(status_code=409, detail="Wait for the scan to finish before analysing it.")
+    report = build_report(items)
+    if not report["summary"]["priced_rows"]:
+        raise HTTPException(status_code=422, detail="This scan has no priced products to analyse.")
+    result = await analyse_with_providers(report, scan.get("scope") or {})
+    if not result:
+        raise HTTPException(status_code=502, detail="The AI provider did not return an analysis. Try again in a minute.")
+    return {**result, "scan_id": str(scan_id), "based_on_rows": report["summary"]["priced_rows"]}
 
 
 @app.get("/api/scans/{scan_id}/export.csv")

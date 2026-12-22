@@ -12,6 +12,8 @@ import httpx
 from .discovery import suggest_scope
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"  # current stable Flash model (checked Dec 2026); override with GEMINI_MODEL
+
 PostJson = Callable[[str, dict[str, str], dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
@@ -27,7 +29,7 @@ def _providers(environ: dict[str, str]) -> list[tuple[str, str, str]]:
     order = [part.strip().lower() for part in environ.get("AI_PROVIDER_ORDER", "openrouter,gemini").split(",")]
     available = {
         "openrouter": (environ.get("OPENROUTER_API_KEY", "").strip(), environ.get("OPENROUTER_MODEL", "openrouter/free").strip()),
-        "gemini": (environ.get("GEMINI_API_KEY", "").strip(), environ.get("GEMINI_MODEL", "").strip()),
+        "gemini": (environ.get("GEMINI_API_KEY", "").strip(), environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL),
     }
     configured: list[tuple[str, str, str]] = []
     for provider in order:
@@ -101,6 +103,10 @@ def _request_for(provider: str, key: str, model: str, product: str, industry: st
         "or product success. Keep each list concise and avoid invented statistics."
     )
     user = json.dumps({"product": product, "industry": industry, "existing_segments": segments}, ensure_ascii=False)
+    return _build_request(provider, key, model, system, user, 900)
+
+
+def _build_request(provider: str, key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, dict[str, str], dict[str, Any]]:
     if provider == "openrouter":
         return (
             "https://openrouter.ai/api/v1/chat/completions",
@@ -110,7 +116,7 @@ def _request_for(provider: str, key: str, model: str, product: str, industry: st
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                 "response_format": {"type": "json_object"},
                 "temperature": 0.25,
-                "max_tokens": 900,
+                "max_tokens": max_tokens,
             },
         )
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='-._')}:generateContent"
@@ -120,7 +126,7 @@ def _request_for(provider: str, key: str, model: str, product: str, industry: st
         {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25, "maxOutputTokens": 900},
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25, "maxOutputTokens": max_tokens * 4},
         },
     )
 
@@ -147,3 +153,71 @@ async def suggest_with_providers(
             # Provider errors may include request credentials. Keep them out of logs/responses.
             continue
     return {**fallback, "source": "rule_based_fallback", "provider": None}
+
+
+ANALYSIS_SYSTEM = (
+    "You are a market analyst helping a founder read a competitor price scan from Indian quick-commerce and "
+    "marketplace apps. Use ONLY the JSON data provided; never invent numbers, brands, platforms or trends. "
+    "Prices are INR at scan time. Quick-commerce prices are for the listed localities only; Amazon and Flipkart are national. "
+    "Matches between products are approximate (brand, name and pack size). Return one JSON object with: "
+    "headline (one sentence), findings (3-6 short bullet strings citing the numbers), "
+    "opportunities (2-4 bullets on pricing or positioning ideas worth testing, framed as hypotheses), "
+    "watch_outs (1-3 bullets on data limits that affect these conclusions)."
+)
+
+
+def _analysis_digest(report: dict[str, Any], scope: dict[str, Any]) -> dict[str, Any]:
+    """Compact, numbers-only view of a report: no URLs, no user data, bounded size."""
+    keep_brand = ("brand", "listings", "platforms", "localities", "min_price", "median_price", "max_price",
+                  "median_discount_pct", "median_unit_price", "unit_basis", "avg_rating", "in_stock_pct", "inferred")
+    keep_market = ("platform", "locality", "listings", "brands", "median_price", "median_discount_pct", "in_stock_pct")
+    gaps = []
+    for gap in (report.get("price_gaps") or [])[:15]:
+        gaps.append({
+            "product": str(gap.get("product", ""))[:120], "brand": gap.get("brand"), "pack": gap.get("pack"),
+            "min_price": gap.get("min_price"), "max_price": gap.get("max_price"), "spread_pct": gap.get("spread_pct"),
+            "offers": [{"platform": o.get("platform"), "locality": o.get("locality"), "price": o.get("price"), "in_stock": o.get("in_stock")} for o in (gap.get("offers") or [])[:8]],
+        })
+    return {
+        "search_phrases": [str(q)[:80] for q in (scope.get("queries") or [])][:10],
+        "summary": report.get("summary", {}),
+        "brands": [{k: b.get(k) for k in keep_brand} for b in (report.get("brands") or [])[:25]],
+        "brands_total": report.get("brands_total"),
+        "markets": [{k: m.get(k) for k in keep_market} for m in (report.get("markets") or [])[:30]],
+        "price_gaps": gaps,
+        "price_gaps_total": report.get("price_gaps_total"),
+    }
+
+
+def _analysis_result(value: dict[str, Any]) -> dict[str, Any]:
+    headline = value.get("headline")
+    if not isinstance(headline, str) or not headline.strip():
+        raise ValueError("The provider response had no headline.")
+    return {
+        "headline": " ".join(headline.split())[:240],
+        "findings": _strings(value.get("findings"), [], 6, 280),
+        "opportunities": _strings(value.get("opportunities"), [], 4, 280),
+        "watch_outs": _strings(value.get("watch_outs"), [], 3, 280),
+    }
+
+
+async def analyse_with_providers(
+    report: dict[str, Any],
+    scope: dict[str, Any] | None = None,
+    *,
+    environ: dict[str, str] | None = None,
+    post_json: PostJson | None = None,
+) -> dict[str, Any] | None:
+    """Ask the first working provider to explain a scan report. Returns None when none is configured or all fail."""
+    env = os.environ if environ is None else environ
+    user = json.dumps(_analysis_digest(report, scope or {}), ensure_ascii=False, default=str)
+    request = post_json or _http_post_json
+    for provider, key, model in _providers(env):
+        try:
+            url, headers, payload = _build_request(provider, key, model, ANALYSIS_SYSTEM, user, 1200)
+            response = await request(url, headers, payload)
+            return {**_analysis_result(_parse_json(_json_text(provider, response))), "provider": provider, "model": model}
+        except Exception:
+            # Provider errors may include request credentials. Keep them out of logs/responses.
+            continue
+    return None
