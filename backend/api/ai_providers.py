@@ -16,6 +16,8 @@ logger = logging.getLogger("scoutwise.ai")
 
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"  # current stable Flash model (checked Dec 2026); override with GEMINI_MODEL
+# Lighter model tried when the main one is overloaded or fails; override with GEMINI_FALLBACK_MODEL ("none" disables).
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 PostJson = Callable[[str, dict[str, str], dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -60,11 +62,19 @@ def _providers(environ: dict[str, str]) -> list[tuple[str, str, str]]:
         key, model = available[provider]
         if key and model:
             configured.append((provider, key, model))
+            if provider == "gemini":
+                fallback = environ.get("GEMINI_FALLBACK_MODEL", "").strip() or DEFAULT_GEMINI_FALLBACK_MODEL
+                if fallback.lower() != "none" and fallback != model:
+                    configured.append((provider, key, fallback))
     return configured
 
 
 def configured_provider_names(environ: dict[str, str] | None = None) -> list[str]:
-    return [name for name, _, _ in _providers(environ or os.environ)]
+    names: list[str] = []
+    for name, _, _ in _providers(environ or os.environ):
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def _json_text(provider: str, response: dict[str, Any]) -> str:

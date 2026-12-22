@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from backend.api.ai_providers import DEFAULT_GEMINI_MODEL, analyse_with_providers, configured_provider_names, suggest_with_providers
+from backend.api.ai_providers import DEFAULT_GEMINI_FALLBACK_MODEL, DEFAULT_GEMINI_MODEL, analyse_with_providers, configured_provider_names, suggest_with_providers
 
 
 class AIProviderTests(unittest.TestCase):
@@ -91,6 +91,23 @@ class AIProviderTests(unittest.TestCase):
             self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={"GEMINI_API_KEY": "secret-k"}, post_json=leaky)))
         self.assertIn("gemini", logs.output[0])
         self.assertNotIn("secret-k", logs.output[0])
+
+
+    def test_overloaded_gemini_falls_back_to_lighter_model(self):
+        calls = []
+
+        async def fake_post(url, headers, payload):
+            calls.append(url)
+            if DEFAULT_GEMINI_MODEL in url:
+                raise RuntimeError("HTTP 503 UNAVAILABLE high demand")
+            return {"candidates": [{"content": {"parts": [{"text": '{"category_family":"Snacks","search_phrases":["makhana"]}'}]}}]}
+
+        result = asyncio.run(suggest_with_providers({"product": "makhana"}, environ={"GEMINI_API_KEY": "k"}, post_json=fake_post))
+        self.assertEqual(result["source"], "ai")
+        self.assertEqual(len(calls), 2)
+        self.assertIn(DEFAULT_GEMINI_FALLBACK_MODEL, calls[1])
+        self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k"}), ["gemini"])
+        self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k", "GEMINI_FALLBACK_MODEL": "none"}), ["gemini"])
 
 
 if __name__ == "__main__":

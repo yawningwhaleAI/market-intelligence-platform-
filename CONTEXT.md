@@ -133,14 +133,14 @@ Required/optional environment variable names are documented in `.env.example`:
 - `SCOUTWISE_SITE_URL` (local app origin for confirmation links; set to the production Vercel URL at deployment)
 - `ENVIRONMENT=development` for local HTTP so auth cookies work; use a production value behind HTTPS
 - `SCOUTWISE_CREDENTIAL_ENCRYPTION_KEY`
-- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (defaults to `gemini-3.8-flash`). A configured provider powers brief suggestions and the optional post-scan AI analysis (`POST /api/scans/{id}/insights`), which sends only aggregated report figures, never raw rows, links or credentials.
+- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (defaults to `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (defaults to `gemini-3.5-flash-lite`, tried when the main model is overloaded; `none` disables). A configured provider powers brief suggestions and the optional post-scan AI analysis (`POST /api/scans/{id}/insights`), which sends only aggregated report figures, never raw rows, links or credentials.
 - Optional: `SCOUTWISE_DEFAULT_RUN_CAP_USD`
 
 The real `.env` must stay local and must never be committed or pasted into chat. Do not put provider keys, Apify tokens, or Supabase secret/service-role keys in frontend code.
 
 ## Verification and repository state
 
-The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 30 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 21 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
+The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 31 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 21 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
 
 ## Suggested next steps
 
