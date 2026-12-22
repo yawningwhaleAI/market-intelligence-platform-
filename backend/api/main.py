@@ -416,6 +416,37 @@ async def update_plan(project_id: UUID, data: SavePlan, request: Request):
     return {"saved": True, "id": str(project_id), "name": body["name"], "lifecycle_status": rows[0].get("lifecycle_status", "draft")}
 
 
+@app.delete("/api/plans/{project_id}")
+async def delete_plan(project_id: UUID, request: Request):
+    """Delete a plan with its scans, runs and saved products; stop any Apify run still going."""
+    user, access = await _require_user(request)
+    await _owned_plan(project_id, user["id"], access)
+    runs, _ = await _supabase_rest(
+        "GET", "research_runs", access,
+        params={"select": "actor_run_id,status", "project_id": f"eq.{project_id}", "user_id": f"eq.{user['id']}", "limit": "200"},
+    )
+    active = [row["actor_run_id"] for row in runs or [] if row.get("actor_run_id") and row.get("status") in {"queued", "running"}]
+    stopped = 0
+    if active:
+        try:
+            token = await _saved_apify_token(user["id"], access)
+        except HTTPException:
+            token = ""
+        if token:
+            async with httpx.AsyncClient(timeout=10) as client:
+                for run_id in active:
+                    try:
+                        response = await client.post(f"https://api.apify.com/v2/actor-runs/{run_id}/abort", headers={"Authorization": f"Bearer {token}"})
+                        stopped += response.status_code in (200, 201)
+                    except httpx.HTTPError:
+                        continue
+    await _supabase_rest(
+        "DELETE", "research_projects", access,
+        params={"id": f"eq.{project_id}", "user_id": f"eq.{user['id']}"},
+    )
+    return {"deleted": True, "id": str(project_id), "stopped_runs": stopped, "active_runs": len(active)}
+
+
 async def _saved_apify_token(user_id: str, access: str) -> str:
     rows, _ = await _supabase_rest(
         "GET", "apify_connections", access,

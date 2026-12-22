@@ -69,6 +69,39 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(result.json()["headline"], "h")
 
 
+    def test_delete_plan_removes_project_and_reports_active_runs(self):
+        from unittest import mock
+        from fastapi import HTTPException
+        from backend.api import main
+        plan_id = "00000000-0000-0000-0000-0000000000aa"
+        self.assertEqual(self.client.delete(f"/api/plans/{plan_id}").status_code, 401)
+        calls = []
+
+        async def fake_user(request):
+            return {"id": "u1"}, "token"
+
+        async def fake_plan(project_id, user_id, access):
+            return {"id": str(project_id)}
+
+        async def fake_rest(method, resource, token, **kwargs):
+            calls.append((method, resource, kwargs.get("params", {})))
+            if method == "GET":
+                return [{"actor_run_id": "run1", "status": "running"}, {"actor_run_id": "run2", "status": "succeeded"}], {}
+            return None, {}
+
+        async def no_token(user_id, access):
+            raise HTTPException(status_code=409, detail="no token")
+
+        with mock.patch.object(main, "_require_user", fake_user), mock.patch.object(main, "_owned_plan", fake_plan), \
+                mock.patch.object(main, "_supabase_rest", fake_rest), mock.patch.object(main, "_saved_apify_token", no_token):
+            result = self.client.delete(f"/api/plans/{plan_id}")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["active_runs"], 1)
+        self.assertEqual(result.json()["stopped_runs"], 0)
+        deletes = [c for c in calls if c[0] == "DELETE"]
+        self.assertEqual(deletes, [("DELETE", "research_projects", {"id": f"eq.{plan_id}", "user_id": "eq.u1"})])
+
+
 if __name__ == "__main__":
     unittest.main()
 

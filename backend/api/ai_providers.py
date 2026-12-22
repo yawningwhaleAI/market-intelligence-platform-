@@ -115,27 +115,47 @@ def _normalise(value: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any
     family = value.get("category_family")
     if not isinstance(family, str) or not family.strip():
         family = fallback["category_family"]
+    summary = value.get("summary")
+    summary = " ".join(summary.split())[:320] if isinstance(summary, str) and summary.strip() else fallback["summary"]
+    # Shoppers type short phrases; drop research-style phrases that marketplace search cannot use.
+    phrases = [p for p in _strings(value.get("search_phrases"), fallback["search_phrases"], 12, 60)
+               if not re.search(r"\b(market|trends?|consumer|preferences?|demand|research|analysis|industry)\b", p, re.IGNORECASE)]
     return {
         "category_family": " ".join(family.split())[:100],
-        "summary": fallback["summary"],
+        "summary": summary,
         "suggested_segments": _strings(value.get("suggested_segments"), fallback["suggested_segments"], 8),
         "comparison_attributes": _strings(value.get("comparison_attributes"), fallback["comparison_attributes"], 10),
-        "search_phrases": _strings(value.get("search_phrases"), fallback["search_phrases"], 10),
+        "search_phrases": phrases[:10] or fallback["search_phrases"],
+        "competitor_brands": _strings(value.get("competitor_brands"), [], 10, 40),
+        "refinements": _strings(value.get("refinements"), [], 4, 60),
         "research_angles": fallback["research_angles"],
         "confidence": "AI suggestions; review before scanning",
         "note": fallback["note"],
     }
 
 
-def _request_for(provider: str, key: str, model: str, product: str, industry: str, segments: list[str]) -> tuple[str, dict[str, str], dict[str, Any]]:
-    system = (
-        "Help a first-time founder turn a product idea into a broad but relevant market-research scope. "
-        "Return one JSON object with category_family, suggested_segments (array), comparison_attributes (array), "
-        "and search_phrases (array). Suggestions are hypotheses for research, never claims about demand, market size, "
-        "or product success. Keep each list concise and avoid invented statistics."
-    )
-    user = json.dumps({"product": product, "industry": industry, "existing_segments": segments}, ensure_ascii=False)
-    return _build_request(provider, key, model, system, user, 900)
+SUGGEST_SYSTEM = (
+    "You help a founder plan a competitor price scan of Indian shopping apps: Blinkit, Zepto and Swiggy Instamart "
+    "(quick commerce) and Amazon.in and Flipkart. Scoutwise will type each search phrase into those apps' search boxes "
+    "and collect the products, prices and brands that come back. Return ONE JSON object with:\n"
+    "- category_family: the shelf this product sits on in these apps, 2-4 words.\n"
+    "- summary: one or two plain sentences on what to compare for THIS product and why; no statistics.\n"
+    "- search_phrases: 8-10 phrases written exactly as Indian shoppers type them in these apps: 1-3 lowercase words, "
+    "no brand names, no words like market, trends, consumer or research. Start with the product's common name, then "
+    "sub-types, flavours or variants, formats and pack sizes, and close substitutes a shopper might buy instead. "
+    "Use Indian names where shoppers do (for example namkeen, atta, ghee).\n"
+    "- suggested_segments: 5-7 sub-categories worth comparing.\n"
+    "- comparison_attributes: 5-7 things to compare across listings (for example price per 100 g, flavour, pack size).\n"
+    "- competitor_brands: 5-8 brands an Indian shopper is likely to see for this product in these apps.\n"
+    "- refinements: if the product is broad or ambiguous (like chips or oil), 3-4 more specific products the founder "
+    "may mean, 2-4 words each; otherwise an empty list.\n"
+    "Suggestions are hypotheses to check with the scan, never claims about demand, market size or success."
+)
+
+
+def _request_for(provider: str, key: str, model: str, product: str, industry: str, segments: list[str], audience: str = "") -> tuple[str, dict[str, str], dict[str, Any]]:
+    user = json.dumps({"product": product, "industry": industry, "audience": audience, "existing_segments": segments}, ensure_ascii=False)
+    return _build_request(provider, key, model, SUGGEST_SYSTEM, user, 1100)
 
 
 def _build_request(provider: str, key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, dict[str, str], dict[str, Any]]:
@@ -173,11 +193,12 @@ async def suggest_with_providers(
     product = str(brief.get("product", "")).strip()[:160]
     industry = str(brief.get("industry", "")).strip()[:120]
     segments = [str(item).strip()[:100] for item in brief.get("segments", []) if str(item).strip()][:8]
+    audience = str(brief.get("audience", "")).strip()[:240]
     fallback = suggest_scope(product, industry, segments)
     request = post_json or _http_post_json
     for provider, key, model in _providers(env):
         try:
-            url, headers, payload = _request_for(provider, key, model, product, industry, segments)
+            url, headers, payload = _request_for(provider, key, model, product, industry, segments, audience)
             response = await request(url, headers, payload)
             result = _normalise(_parse_json(_json_text(provider, response)), fallback)
             return {**result, "source": "ai", "provider": provider}
