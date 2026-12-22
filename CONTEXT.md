@@ -30,7 +30,7 @@ The location list is a starter set of localities. It does not verify platform av
 
 ## Implementation
 
-- **Frontend:** static HTML, CSS, and vanilla JavaScript in `web/`, served at `/static` (moved from `public/`, which Vercel reserves for its own static serving).
+- **Frontend:** static HTML, CSS, and vanilla JavaScript in `web/`, served at `/static` (moved from `public/`, which Vercel reserves for its own static serving). The look is the "Daylight" theme: Plus Jakarta Sans from Google Fonts, forest green `#1f6b4f` with lime `#d4ed79` accents. The logo mark (a magnifier whose lens holds rising price bars) is `web/logo.svg`, also used as `web/favicon.svg`. Results show product cards with marketplace images (loaded directly from each platform's CDN), a brand price-range chart, and the comparison tables.
 - **Backend:** Python FastAPI in `backend/api/main.py`; `index.py` exposes the app for Vercel’s Python function routing.
 - **Configuration:** YAML actor, locality, brand, and query files in `backend/config/`.
 - **Apify client:** REST helpers in `backend/scrapers/apify_rest.py` and normalization helpers under `backend/processors/`.
@@ -58,6 +58,7 @@ The location list is a starter set of localities. It does not verify platform av
 | `POST /api/plans` | Save an owner-scoped research plan |
 | `GET /api/plans` and `GET /api/plans/{project_id}` | List the signed-in user's plans and scan history |
 | `PUT /api/plans/{project_id}` | Autosave a research draft |
+| `DELETE /api/plans/{project_id}` | Delete a plan with its scans, runs and saved products (cascade); tries to abort Apify runs still queued or running |
 | `GET /api/apify/status` | Check for the user's saved Apify connection |
 | `POST /api/plans/{project_id}/scans` | Save a scan batch/run rows and start Apify actors |
 | `GET /api/scans/{scan_id}` | Refresh run status, import datasets, and return saved results |
@@ -133,14 +134,14 @@ Required/optional environment variable names are documented in `.env.example`:
 - `SCOUTWISE_SITE_URL` (local app origin for confirmation links; set to the production Vercel URL at deployment)
 - `ENVIRONMENT=development` for local HTTP so auth cookies work; use a production value behind HTTPS
 - `SCOUTWISE_CREDENTIAL_ENCRYPTION_KEY`
-- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (defaults to `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (defaults to `gemini-3.5-flash-lite`, tried when the main model is overloaded; `none` disables). A configured provider powers brief suggestions and the optional post-scan AI analysis (`POST /api/scans/{id}/insights`), which sends only aggregated report figures, never raw rows, links or credentials.
+- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (defaults to `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (defaults to `gemini-3.5-flash-lite`, tried when the main model is overloaded; `none` disables). A configured provider (shown to users as Scoutwise AI) powers brief suggestions (shopper search phrases, likely brands and narrower refinements) and the optional post-scan AI analysis (`POST /api/scans/{id}/insights`), which sends only aggregated report figures, never raw rows, links or credentials.
 - Optional: `SCOUTWISE_DEFAULT_RUN_CAP_USD`
 
 The real `.env` must stay local and must never be committed or pasted into chat. Do not put provider keys, Apify tokens, or Supabase secret/service-role keys in frontend code.
 
 ## Verification and repository state
 
-The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 31 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 21 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
+The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 32 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 22 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
 
 ## Suggested next steps
 

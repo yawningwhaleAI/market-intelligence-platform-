@@ -1,32 +1,270 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f6ef"><meta name="description" content="Build a grounded market research plan for your product with Scoutwise.">
-  <title>Scoutwise — Find your market signal</title><link rel="stylesheet" href="/static/styles.css?v=20261222-2"><script defer src="/static/app.js?v=20261222-2"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f7f1">
+  <meta name="description" content="Scoutwise scans Blinkit, Zepto, Instamart, Amazon and Flipkart so you can see how competing brands are priced, locality by locality.">
+  <title>Scoutwise — See how brands compare across markets</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=20261222-3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/styles.css?v=20261222-3">
+  <script defer src="/static/app.js?v=20261222-3"></script>
 </head>
 <body>
-  <header class="topbar"><a class="wordmark" href="/"><span class="mark">s</span>scoutwise</a><div class="top-meta"><span class="status-dot"></span> Compare the market, clearly <button class="quiet" id="signin">Sign in</button></div></header>
+  <header class="topbar">
+    <a class="wordmark" href="/" aria-label="Scoutwise home">
+      <img class="mark" src="/static/logo.svg?v=20261222-3" alt="" width="34" height="34">
+      <span>scoutwise</span>
+    </a>
+    <div class="top-meta">
+      <span class="top-tag"><span class="status-dot"></span>Live prices from 5 marketplaces</span>
+      <button class="quiet" id="signin" type="button">Sign in</button>
+    </div>
+  </header>
+
   <main class="layout">
-    <aside class="intro"><div class="eyebrow">A clearer way to explore a market</div><h1>See how brands compare <em>across markets.</em></h1><p>Explore categories, compare product prices across cities and localities, and save your research as you go.</p><div class="trust-list"><div><b>01</b><span>Shape your product brief</span></div><div><b>02</b><span>Choose brands, marketplaces and locations</span></div><div><b>03</b><span>Review cost, then run your scan</span></div></div><div class="aside-note"><span class="spark">✳</span><span>Your plans and results are saved to your Scoutwise account so you can return to them later.</span></div></aside>
-    <section class="wizard workspace" id="workspace" aria-labelledby="workspace-title" hidden>
-      <div id="workspace-guest"><div class="step-kicker">YOUR RESEARCH WORKSPACE</div><h2 id="workspace-title">Sign in to keep your research.</h2><p class="lead">Create an account first. Scoutwise saves each plan and its scan results to your workspace as you go.</p><div class="notice info">Your saved plans and results will be here when you return.</div><div class="actions"><span></span><button type="button" class="primary" id="workspace-auth">Create account or sign in <span>→</span></button></div></div>
-      <div id="workspace-home" hidden><div class="dashboard-head"><div><div class="step-kicker">YOUR WORKSPACE</div><h2 id="workspace-title-auth">Your research</h2><p class="lead">Pick up a saved plan or start a new market scan.</p></div><div class="dashboard-buttons"><button type="button" class="quiet" id="signout">Sign out</button><button type="button" class="primary" id="new-research">+ New research</button></div></div><div id="plan-list" class="plan-list"></div></div>
-      <div id="plan-detail" hidden><button class="back" id="detail-back" type="button">← All research</button><div class="step-kicker">SAVED RESEARCH</div><h2 id="detail-name"></h2><p class="lead" id="detail-summary"></p><div class="actions detail-actions"><button class="outline" id="edit-plan" type="button">Continue editing</button><button class="outline" id="detail-connect-apify" type="button">Connect Apify</button><button class="primary" id="run-plan" type="button">Run scan <span>→</span></button></div><div id="scan-list" class="scan-list"></div><section id="scan-results" class="scan-results" hidden></section></div>
+    <aside class="intro">
+      <div class="eyebrow">Competitor price intelligence</div>
+      <h1>See how brands compare <em>across markets.</em></h1>
+      <p>Scan Blinkit, Zepto, Instamart, Amazon and Flipkart for any product. See who sells it, at what price, and where it’s cheapest.</p>
+      <ol class="rail" id="rail">
+        <li><b>01</b><span>Describe your product</span></li>
+        <li><b>02</b><span>Pick what shoppers search</span></li>
+        <li><b>03</b><span>Choose marketplaces &amp; areas</span></li>
+        <li><b>04</b><span>Check the cost, then scan</span></li>
+      </ol>
+      <div class="aside-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/></svg>
+        <span>Scoutwise AI suggests search phrases before a scan and explains the results after. Your plans are saved to your account.</span>
+      </div>
+    </aside>
+
+    <section class="panel workspace" id="workspace" aria-labelledby="workspace-title" hidden>
+      <div id="workspace-guest">
+        <div class="step-kicker">Your research workspace</div>
+        <h2 id="workspace-title">Sign in to keep your research.</h2>
+        <p class="lead">Create a free account. Scoutwise saves each plan and its scan results so you can come back to them.</p>
+        <div class="guest-preview" aria-hidden="true">
+          <div><small>Products</small><b>100</b></div>
+          <div><small>Brands</small><b>23</b></div>
+          <div><small>Median price</small><b>₹233</b></div>
+        </div>
+        <div class="actions">
+          <span class="action-note">No card needed. Scans run on your own Apify account.</span>
+          <button type="button" class="primary" id="workspace-auth">Create account or sign in <span>→</span></button>
+        </div>
+      </div>
+
+      <div id="workspace-home" hidden>
+        <div class="dashboard-head">
+          <div>
+            <div class="step-kicker">Your workspace</div>
+            <h2 id="workspace-title-auth">Your research</h2>
+            <p class="lead">Open a saved scan or start a new one.</p>
+          </div>
+          <div class="dashboard-buttons">
+            <button type="button" class="quiet" id="signout">Sign out</button>
+            <button type="button" class="primary" id="new-research">+ New research</button>
+          </div>
+        </div>
+        <div id="plan-list" class="plan-list"></div>
+      </div>
+
+      <div id="plan-detail" hidden>
+        <div class="detail-top">
+          <button class="back" id="detail-back" type="button">← All research</button>
+          <button class="danger-link" id="delete-plan" type="button">Delete research</button>
+        </div>
+        <div class="detail-head">
+          <div>
+            <div class="step-kicker">Saved research</div>
+            <h2 id="detail-name"></h2>
+            <p class="lead" id="detail-summary"></p>
+          </div>
+          <div class="detail-actions">
+            <button class="outline" id="edit-plan" type="button">Edit plan</button>
+            <button class="outline" id="detail-connect-apify" type="button">Connect Apify</button>
+            <button class="primary" id="run-plan" type="button">Run new scan <span>→</span></button>
+          </div>
+        </div>
+        <div id="scan-list" class="scan-list"></div>
+        <section id="scan-results" class="scan-results" hidden></section>
+      </div>
     </section>
-    <section class="wizard" id="wizard" aria-labelledby="step-title" hidden>
-      <button class="back wizard-exit" id="wizard-exit" type="button">← My research</button><div class="progress-head"><span id="step-count">STEP 1 OF 4</span><span id="progress-label">Your product</span></div><div class="progress-track"><i id="progress-fill"></i></div>
+
+    <section class="panel wizard" id="wizard" aria-labelledby="step-title" hidden>
+      <div class="wizard-top">
+        <button class="back wizard-exit" id="wizard-exit" type="button">← My research</button>
+        <div class="progress-head"><span id="step-count">Step 1 of 4</span> · <span id="progress-label">Your product</span></div>
+      </div>
+      <div class="progress-track"><i id="progress-fill"></i></div>
       <form id="wizard-form" novalidate>
-        <section class="step active" data-step="0"><div class="step-kicker">START WITH THE IDEA</div><h2 id="step-title">What are you building?</h2><p class="lead">A few words are enough. We’ll suggest useful adjacent categories and search angles so you can widen the lens.</p>
-          <label class="field-label" for="product">Product or idea</label><input id="product" class="text-input" placeholder="e.g. high-protein breakfast bites" required maxlength="120"><div class="field-row"><div class="field"><label class="field-label" for="industry">Industry <span>optional</span></label><input id="industry" class="text-input" placeholder="e.g. food & nutrition"></div><div class="field"><label class="field-label" for="audience">Who is it for? <span>optional</span></label><input id="audience" class="text-input" placeholder="e.g. busy professionals"></div></div><div class="hint">You can use a category, product, or customer problem.</div><div class="notice info"><span>✳</span><span id="integration-note">Checking your suggestion provider…</span></div><div class="actions"><span class="action-note">No scan starts during setup.</span><button class="primary" type="button" data-next>Explore suggestions <span>→</span></button></div>
+        <section class="step active" data-step="0">
+          <div class="step-kicker">Start with the product</div>
+          <h2 id="step-title">What do you want to compare?</h2>
+          <p class="lead">A few words are enough. Scoutwise AI turns it into the phrases shoppers actually type, plus the brands you’re likely to meet.</p>
+          <label class="field-label" for="product">Product or category</label>
+          <input id="product" class="text-input big" placeholder="e.g. chips, protein oats, cold coffee" required maxlength="120" autocomplete="off">
+          <div class="examples" id="examples" aria-label="Examples">
+            <span>Try</span>
+            <button type="button" data-example="chips">chips</button>
+            <button type="button" data-example="protein oats">protein oats</button>
+            <button type="button" data-example="cold coffee">cold coffee</button>
+            <button type="button" data-example="dishwash liquid">dishwash liquid</button>
+            <button type="button" data-example="peanut butter">peanut butter</button>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label class="field-label" for="industry">Industry <span>optional</span></label>
+              <input id="industry" class="text-input" placeholder="e.g. packaged snacks">
+            </div>
+            <div class="field">
+              <label class="field-label" for="audience">Who is it for? <span>optional</span></label>
+              <input id="audience" class="text-input" placeholder="e.g. health-conscious college students">
+            </div>
+          </div>
+          <div class="notice info">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/></svg>
+            <span id="integration-note">Checking Scoutwise AI…</span>
+          </div>
+          <div class="actions">
+            <span class="action-note">Nothing is scanned until the last step.</span>
+            <button class="primary" type="button" data-next>Get suggestions <span>→</span></button>
+          </div>
         </section>
-        <section class="step" data-step="1"><div class="step-kicker">MAKE THE SCOPE YOURS</div><h2>Explore the category around it.</h2><p class="lead">Keep the angles that matter. Add your own words too. Search phrases are what the marketplace scans will use.</p><div id="suggestion-area"><div class="skeleton">Making a few useful suggestions…</div></div><div class="actions"><button class="back" type="button" data-back>← Back</button><button class="primary" type="button" data-next>Choose marketplaces <span>→</span></button></div></section>
-        <section class="step" data-step="2"><div class="step-kicker">PICK YOUR COVERAGE</div><h2>Where should we look?</h2><p class="lead">Quick-commerce scans can use city and locality inputs. Amazon and Flipkart searches use national coverage.</p><div class="field-label">Marketplaces</div><div id="platforms" class="choice-grid"></div><div class="location-block" id="location-block"><div class="field-label">City / localities <span class="inline-muted">Choose up to 10</span></div><div class="field-row"><select id="city" class="text-input" aria-label="City"></select><select id="locality" class="text-input" aria-label="Locality"></select></div><div class="location-actions"><button class="outline" type="button" id="add-location">+ Add locality</button><div class="quick-picks"><button type="button" data-pick="5">Suggested 5</button><button type="button" data-pick="10">Suggested 10</button></div></div><div id="selected-locations" class="chips"></div><div class="notice warn"><span>ⓘ</span><span>These are starter locality suggestions. They don’t confirm availability or dark-store density; serviceability depends on each platform’s actor inputs.</span></div></div><div class="actions"><button class="back" type="button" data-back>← Back</button><button class="primary" type="button" data-next>Review scan estimate <span>→</span></button></div></section>
-        <section class="step" data-step="3"><div class="step-kicker">KNOW THE COST BEFORE YOU RUN</div><h2>Your scan plan.</h2><p class="lead">Adjust depth and budget. This estimate uses each actor's listed Apify price; your actual Apify charges may differ.</p><div class="field-row"><div class="field"><label class="field-label" for="depth">Results per phrase</label><select id="depth" class="text-input"><option value="10">10 — quick check</option><option value="20" selected>20 — balanced</option><option value="40">40 — deeper scan</option></select></div><div class="field"><label class="field-label" for="budget">My budget (USD)</label><input id="budget" class="text-input" type="number" value="5" min="0.01" max="100" step="0.5"></div></div><div id="estimate-card" class="estimate-card"><div class="skeleton">Calculating your estimate…</div></div><div class="connect-box"><div><b>Connect your Apify account</b><p id="apify-status">Runs use your Apify account and its usage plan. Your token is sent securely for validation.</p></div><button class="outline" type="button" id="connect-apify">Connect Apify</button></div><div class="actions"><button class="back" type="button" data-back>← Back</button><button class="back" type="button" id="save-draft">Save draft</button><button class="primary" id="create-plan" type="button">Save plan & run scan <span>→</span></button></div><p class="footnote">Your plan is saved as you work. Starting a scan runs the selected Apify actors and saves their results to this account.</p></section>
+
+        <section class="step" data-step="1">
+          <div class="step-kicker">Shape the search</div>
+          <h2>Pick what shoppers search for.</h2>
+          <p class="lead">Each phrase you keep is typed into every marketplace’s search box. Keep the ones your product competes in, or add your own.</p>
+          <div id="suggestion-area"><div class="skeleton">Making a few useful suggestions…</div></div>
+          <div class="actions">
+            <button class="back" type="button" data-back>← Back</button>
+            <button class="primary" type="button" data-next>Choose marketplaces <span>→</span></button>
+          </div>
+        </section>
+
+        <section class="step" data-step="2">
+          <div class="step-kicker">Pick your coverage</div>
+          <h2>Where should we look?</h2>
+          <p class="lead">Blinkit, Zepto and Instamart show prices for a locality. Amazon and Flipkart are searched nationally.</p>
+          <div class="field-label">Marketplaces</div>
+          <div id="platforms" class="choice-grid"></div>
+          <div class="location-block" id="location-block">
+            <div class="field-label">Localities <span class="inline-muted">for quick-commerce, up to 10</span></div>
+            <div class="field-row tight">
+              <select id="city" class="text-input" aria-label="City"></select>
+              <select id="locality" class="text-input" aria-label="Locality"></select>
+            </div>
+            <div class="location-actions">
+              <button class="outline" type="button" id="add-location">+ Add locality</button>
+              <div class="quick-picks">
+                <span>Quick pick</span>
+                <button type="button" data-pick="5">5 areas</button>
+                <button type="button" data-pick="10">10 areas</button>
+              </div>
+            </div>
+            <div id="selected-locations" class="chips"></div>
+            <div class="notice warn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg>
+              <span>These are starter locality suggestions. They don’t confirm that a platform delivers there or how many dark stores it has.</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="back" type="button" data-back>← Back</button>
+            <button class="primary" type="button" data-next>Review cost <span>→</span></button>
+          </div>
+        </section>
+
+        <section class="step" data-step="3">
+          <div class="step-kicker">Know the cost before you run</div>
+          <h2>Your scan plan.</h2>
+          <p class="lead">This estimate uses each Apify actor’s listed price. Your actual Apify charge may differ.</p>
+          <div class="field-row">
+            <div class="field">
+              <label class="field-label" for="depth">Products per search</label>
+              <select id="depth" class="text-input">
+                <option value="10">10, a quick look</option>
+                <option value="20" selected>20, balanced</option>
+                <option value="40">40, a deeper scan</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="budget">Budget limit (USD)</label>
+              <input id="budget" class="text-input" type="number" value="5" min="0.01" max="100" step="0.5">
+            </div>
+          </div>
+          <div id="estimate-card" class="estimate-card"><div class="skeleton">Calculating your estimate…</div></div>
+          <div class="connect-box">
+            <div>
+              <b>Your Apify account</b>
+              <p id="apify-status">Scans run on your Apify account and its usage plan. Your token is checked, then stored encrypted.</p>
+            </div>
+            <button class="outline" type="button" id="connect-apify">Connect Apify</button>
+          </div>
+          <div class="actions">
+            <button class="back" type="button" data-back>← Back</button>
+            <div class="action-group">
+              <button class="back" type="button" id="save-draft">Save draft</button>
+              <button class="primary" id="create-plan" type="button">Save plan &amp; run scan <span>→</span></button>
+            </div>
+          </div>
+          <p class="footnote">Your plan saves as you go. Starting a scan runs the selected Apify actors and saves their results to your account.</p>
+        </section>
       </form>
     </section>
   </main>
-  <dialog id="auth-dialog"><form class="dialog-card" id="auth-form"><button type="button" class="dialog-close" id="auth-close" aria-label="Close">×</button><div class="step-kicker">YOUR SCOUTWISE ACCOUNT</div><h2 id="auth-title">Create your account.</h2><p class="lead" id="auth-description">Save your research plan and keep your Apify connection private.</p><label class="field-label" for="auth-email">Email</label><input id="auth-email" class="text-input" type="email" autocomplete="email" required><label class="field-label" for="auth-password">Password <span>at least 8 characters</span></label><input id="auth-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required><div id="auth-result" class="dialog-result" aria-live="polite"></div><div class="actions"><button type="button" class="back" id="auth-mode">Already have an account? Sign in</button><button class="primary" id="auth-submit" type="submit">Create account</button></div></form></dialog>
-  <dialog id="apify-dialog"><form class="dialog-card" id="apify-form"><button type="button" class="dialog-close" id="apify-close" aria-label="Close" onclick="this.closest('dialog').close()">×</button><div class="step-kicker">YOUR APIFY ACCOUNT</div><h2>Connect Apify.</h2><p class="lead">Your token is sent securely for validation, then encrypted in your Scoutwise account. It is never shown back.</p><label class="field-label" for="apify-token">Apify API token</label><input id="apify-token" class="text-input" type="password" autocomplete="off" required><div id="apify-result" class="dialog-result" aria-live="polite"></div><div class="actions"><button type="button" class="back" id="apify-cancel" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" type="submit" id="validate-token">Validate token</button></div></form></dialog>
+
+  <dialog id="auth-dialog">
+    <form class="dialog-card" id="auth-form">
+      <button type="button" class="dialog-close" id="auth-close" aria-label="Close">×</button>
+      <img class="dialog-mark" src="/static/logo.svg?v=20261222-3" alt="" width="40" height="40">
+      <div class="step-kicker">Your Scoutwise account</div>
+      <h2 id="auth-title">Create your account.</h2>
+      <p class="lead" id="auth-description">Save your research and keep your Apify connection private.</p>
+      <label class="field-label" for="auth-email">Email</label>
+      <input id="auth-email" class="text-input" type="email" autocomplete="email" required>
+      <label class="field-label" for="auth-password">Password <span>at least 8 characters</span></label>
+      <input id="auth-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required>
+      <div id="auth-result" class="dialog-result" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" class="back" id="auth-mode">Already have an account? Sign in</button>
+        <button class="primary" id="auth-submit" type="submit">Create account</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="apify-dialog">
+    <form class="dialog-card" id="apify-form">
+      <button type="button" class="dialog-close" id="apify-close" aria-label="Close">×</button>
+      <div class="step-kicker">Your Apify account</div>
+      <h2>Connect Apify.</h2>
+      <p class="lead">Your token is checked with Apify, then encrypted in your Scoutwise account. It is never shown again.</p>
+      <label class="field-label" for="apify-token">Apify API token</label>
+      <input id="apify-token" class="text-input" type="password" autocomplete="off" required>
+      <div id="apify-result" class="dialog-result" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" class="back" id="apify-cancel">Cancel</button>
+        <button class="primary" type="submit" id="validate-token">Validate token</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog">
+    <form class="dialog-card" method="dialog" id="confirm-form">
+      <div class="step-kicker kicker-danger">Delete research</div>
+      <h2 id="confirm-title">Delete this research?</h2>
+      <p class="lead" id="confirm-text">This removes the plan, every scan and all saved products. It can’t be undone.</p>
+      <div class="actions">
+        <button type="submit" class="back" value="cancel">Keep it</button>
+        <button type="submit" class="danger" id="confirm-delete" value="delete">Delete for good</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" role="status" aria-live="polite"></div>
-</body></html>
+</body>
+</html>
