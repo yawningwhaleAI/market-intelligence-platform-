@@ -6,6 +6,13 @@
 # Total Step 1 spend: ~$0.39. `input_template` is the exact, working input
 # (location/query fields get filled per run by the scrapers).
 #
+# PRICE RECHECK (21 Dec 2026): Apify Store pay-per-event prices changed after
+# the pilot, so estimates now use `price_usd_per_result` (+ `start_usd_per_run`)
+# taken from each actor's current listing at the FREE tier (the highest tier;
+# paid Apify plans are a little cheaper). The pilot `cost_usd_per_N` values are
+# kept for history only. `per_query_cap` is the most results Scoutwise asks for
+# per search phrase (and per locality for quick commerce).
+#
 # Scorecard result (R=required, P=preferred):
 #   R MRP & SP separate ...... all 5 pass
 #   R pack-size text ......... all 5 pass (Amazon/Flipkart carry it in title/subtitle)
@@ -20,17 +27,23 @@ platforms:
     location_handling: lat_long          # actor takes locationName + lat/long
     chosen_actor: fascinating_lentil/blinkit-quick-commerce-scraper
     eval:
-      cost_usd_per_20: 0.009             # ~$0.45 / 1000 items
+      cost_usd_per_20: 0.009             # pilot, Sep 2026 (historical)
+      price_usd_per_result: 0.0015       # listing, 21 Dec 2026 ("Product scraped")
+      start_usd_per_run: 0.00005
+      price_checked: 2026-12-21
       has: [mrp, price, discountPercent, packSize, position_rank, rating, ratingCount, inStock]
       missing: [sponsored_flag, store_id]
       notes: cheapest QC; returns search rank (position). Uses residential proxy.
+    per_query_cap: 60                    # 5 pages x ~12 products per query
+    max_queries_per_run: 5               # actor schema: searchQueries maxItems 5
     input_template:
       searchQueries: []                  # filled per run
       locationName: ""                   # filled per run
       latitude: null                     # filled per run
       longitude: null                    # filled per run
-      maxResults: 60                     # spec §6 QC cap
+      maxResults: 60                     # WHOLE-RUN cap (actor max 500); set per run = per-query depth x queries
       maxPagesPerQuery: 5
+      inStockOnly: false                 # keep sold-out rows so stock gaps by locality are visible
     candidates:
       - {actor_id: fascinating_lentil/blinkit-quick-commerce-scraper, verified: true, chosen: true}
       - {actor_id: haketa/blinkit-scraper, verified: false, note: "not tested; fallback"}
@@ -40,15 +53,19 @@ platforms:
     location_handling: locality_name     # actor takes ["Locality, City"], returns storeId
     chosen_actor: memo23/zepto-product-scraper
     eval:
-      cost_usd_per_40: 0.0365            # ~$0.91 / 1000 items
+      cost_usd_per_40: 0.0365            # pilot, Sep 2026 (historical)
+      price_usd_per_result: 0.0012       # listing, 21 Dec 2026 ("Product", one row per product x location)
+      start_usd_per_run: 0.0005
+      price_checked: 2026-12-21
       has: [mrp, sellingPrice, discountPercent, packSize, unit, weightInGms, storeId, location, rating, ratingCount, inStock, sourceQuery]
       missing: [search_rank, sponsored_flag]
       notes: only actor returning a real storeId + resolved location + lat/long. 2564 prior runs.
+    per_query_cap: 60                    # spec §6 QC cap
     input_template:
       locations: []                      # ["Vasant Kunj, Delhi"] filled per run
       searchQueries: []                  # filled per run
-      maxItems: 120
-      maxItemsPerQuery: 60               # spec §6 QC cap
+      maxItems: 120                      # WHOLE-RUN cap; set per run = per-query depth x queries x localities
+      maxItemsPerQuery: 60               # actor: cap per (keyword x location)
       maxConcurrency: 4
     candidates:
       - {actor_id: memo23/zepto-product-scraper, verified: true, chosen: true}
@@ -59,16 +76,20 @@ platforms:
     location_handling: city_area         # actor takes city + area
     chosen_actor: solidcode/swiggy-scraper
     eval:
-      cost_usd_per_40: 0.01              # ~$0.25 / 1000 items — cheapest overall
+      cost_usd_per_40: 0.01              # pilot, Sep 2026 (historical)
+      price_usd_per_result: 0.0048       # listing, 21 Dec 2026 ("result")
+      start_usd_per_run: 0.01            # $0.005 per GB x 2 GB default memory
+      price_checked: 2026-12-21
       has: [mrp, price, savings, discount, quantity, isAd, adTitle, rating, ratingCount, inStock, city, area, sourceQuery]
       missing: [search_rank, store_id]
       notes: has isAd (sponsored) flag. NOTE - smacient/swiggy-instamart-data-extractor
              returned HTTP 403 on run start (paid/rental actor, blocked on FREE plan).
+    per_query_cap: 60                    # spec §6 QC cap
     input_template:
       searchQueries: []                  # filled per run
-      city: ""                           # filled per run
+      city: ""                           # filled per run (actor accepts a fixed city list)
       area: ""                           # filled per run
-      maxResults: 60                     # spec §6 QC cap
+      maxResults: 60                     # actor: cap per search term
     candidates:
       - {actor_id: solidcode/swiggy-scraper, verified: true, chosen: true}
       - {actor_id: smacient/swiggy-instamart-data-extractor, verified: false, note: "403 on FREE plan (paid/rental)"}
@@ -78,11 +99,14 @@ platforms:
     location_handling: national          # this actor has no pincode input; prices ~national
     chosen_actor: clearrun/amazon-products
     eval:
-      cost_usd_per_40: 0.33              # ~$8.25 / 1000 — priciest (residential proxy)
+      cost_usd_per_40: 0.33              # pilot, Sep 2026; ~$8.25 / 1000 — priciest (residential proxy)
+      price_verified: false              # 21 Dec 2026: Apify returned "insufficient permissions" for this
+                                         # actor's details, so its current price and availability are unconfirmed.
       has: [price, listPrice, discountPercent, position_rank, isSponsored, isBestSeller, isAmazonsChoice, badge, rating, reviewCount, isPrime, asin]
       missing: [pincode_input, dedicated_packsize_field, reliable_brand]
       notes: richest market signals (rank + sponsored + badges + bought-past-month).
              Pack size sits in the title text (parser must extract). Brand often null.
+    per_query_cap: 100                   # spec §6 ecommerce cap
     input_template:
       queries: []                        # filled per run
       marketplace: "in"                  # Amazon.in
@@ -97,15 +121,21 @@ platforms:
     location_handling: national
     chosen_actor: scrapers_lat/flipkart-products-scraper
     eval:
-      cost_usd_per_10: 0.0               # free in test
+      cost_usd_per_10: 0.0               # pilot, Sep 2026 — no longer free (historical)
+      price_usd_per_result: 0.018        # listing, 21 Dec 2026 ("Result"); detail records add $0.01 each
+      start_usd_per_run: 0.0
+      price_checked: 2026-12-21
       has: [currentPrice, mrp, discountPercentage, discountAmount, rating, ratingCount, reviewCount, subtitle_packsize, inStock, category, aiAttributes]
       missing: [search_rank, sponsored_flag]
-      notes: free; AI-enriched attributes (aiCleanName, aiAttributes). Pack size in subtitle.
+      notes: Pack size in subtitle. AI add-ons were retired by the actor on 15 Dec 2026.
+             withDetails is off to avoid the $0.01/product detail charge; brand is then
+             read from the listing when present, otherwise inferred from the title and flagged.
              Test returned 10 items for the two queries — confirm result volume at scale.
+    per_query_cap: 100                   # spec §6 ecommerce cap
     input_template:
       searchQueries: []                  # filled per run
-      maxProducts: 100                   # spec §6 ecommerce cap
-      withDetails: true
+      maxProducts: 100                   # WHOLE-RUN cap; set per run = per-query depth x queries
+      withDetails: false
     candidates:
       - {actor_id: scrapers_lat/flipkart-products-scraper, verified: true, chosen: true}
       - {actor_id: fascinating_lentil/flipkart-products-scraper, verified: false, note: "not tested; fallback"}

@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from backend.api.ai_providers import suggest_with_providers
+from backend.api.ai_providers import DEFAULT_GEMINI_FALLBACK_MODEL, DEFAULT_GEMINI_MODEL, analyse_with_providers, configured_provider_names, suggest_with_providers
 
 
 class AIProviderTests(unittest.TestCase):
@@ -45,6 +45,69 @@ class AIProviderTests(unittest.TestCase):
         self.assertEqual(result["provider"], "gemini")
         self.assertEqual(result["source"], "ai")
         self.assertEqual(result["suggested_segments"], ["Low sugar", "Variety packs"])
+
+
+    def test_gemini_key_alone_uses_default_model(self):
+        self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k"}), ["gemini"])
+        calls = []
+
+        async def fake_post(url, headers, payload):
+            calls.append(url)
+            return {"candidates": [{"content": {"parts": [{"text": '{"category_family":"Snacks","search_phrases":["makhana"]}'}]}}]}
+
+        result = asyncio.run(suggest_with_providers({"product": "makhana"}, environ={"GEMINI_API_KEY": "k"}, post_json=fake_post))
+        self.assertEqual(result["provider"], "gemini")
+        self.assertIn(f"/models/{DEFAULT_GEMINI_MODEL}:generateContent", calls[0])
+
+    def test_analysis_sends_only_aggregates_and_parses_reply(self):
+        sent = {}
+
+        async def fake_post(url, headers, payload):
+            sent["payload"] = payload
+            text = '{"headline":"Brand A is cheapest on Blinkit.","findings":["Median price Rs 120"],"opportunities":["Test a Rs 110 pack"],"watch_outs":["One locality only"]}'
+            return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+
+        report = {
+            "summary": {"rows": 2, "priced_rows": 2, "median_price": 120},
+            "brands": [{"brand": "A", "listings": 2, "median_price": 120, "secret_field": "x"}],
+            "markets": [{"platform": "blinkit", "locality": "Indiranagar", "listings": 2}],
+            "price_gaps": [{"product": "A 100g", "offers": [{"platform": "blinkit", "price": 110, "url": "https://example.com/p"}]}],
+        }
+        result = asyncio.run(analyse_with_providers(report, {"queries": ["makhana"]}, environ={"GEMINI_API_KEY": "k"}, post_json=fake_post))
+        self.assertEqual(result["headline"], "Brand A is cheapest on Blinkit.")
+        self.assertEqual(result["provider"], "gemini")
+        body = sent["payload"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("makhana", body)
+        self.assertNotIn("https://example.com", body)
+        self.assertNotIn("secret_field", body)
+
+    def test_analysis_returns_none_without_provider_or_on_failure(self):
+        self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={})))
+
+        async def leaky(url, headers, payload):
+            raise RuntimeError("bad key secret-k")
+
+        with self.assertLogs("scoutwise.ai", "WARNING") as logs:
+            self.assertIsNone(asyncio.run(analyse_with_providers({"summary": {}}, environ={"GEMINI_API_KEY": "secret-k"}, post_json=leaky)))
+        self.assertIn("gemini", logs.output[0])
+        self.assertNotIn("secret-k", logs.output[0])
+
+
+    def test_overloaded_gemini_falls_back_to_lighter_model(self):
+        calls = []
+
+        async def fake_post(url, headers, payload):
+            calls.append(url)
+            if DEFAULT_GEMINI_MODEL in url:
+                raise RuntimeError("HTTP 503 UNAVAILABLE high demand")
+            return {"candidates": [{"content": {"parts": [{"text": '{"category_family":"Snacks","search_phrases":["makhana"]}'}]}}]}
+
+        result = asyncio.run(suggest_with_providers({"product": "makhana"}, environ={"GEMINI_API_KEY": "k"}, post_json=fake_post))
+        self.assertEqual(result["source"], "ai")
+        self.assertEqual(len(calls), 2)
+        self.assertIn(DEFAULT_GEMINI_FALLBACK_MODEL, calls[1])
+        self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k"}), ["gemini"])
+        self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k", "GEMINI_FALLBACK_MODEL": "none"}), ["gemini"])
 
 
 if __name__ == "__main__":

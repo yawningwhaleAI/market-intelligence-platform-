@@ -29,6 +29,78 @@ class ApiTests(unittest.TestCase):
         if not __import__("os").getenv("SUPABASE_URL"):
             self.assertEqual(result.status_code, 503)
 
+    def test_supabase_prefixed_variable_names(self):
+        from unittest import mock
+        from backend.api import main
+        prefixed = {"SCOUTWISE_SUPABASE_URL": "https://abc.supabase.co/", "SCOUTWISE_SUPABASE_ANON_KEY": "anon-key"}
+        with mock.patch.dict("os.environ", prefixed, clear=False):
+            for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY"):
+                __import__("os").environ.pop(name, None)
+            self.assertTrue(main._supabase_configured())
+            self.assertEqual(main._supabase_url("/auth/v1/signup"), "https://abc.supabase.co/auth/v1/signup")
+            self.assertEqual(main._supabase_headers()["apikey"], "anon-key")
+        with mock.patch.dict("os.environ", {**prefixed, "SUPABASE_URL": "https://plain.supabase.co", "SUPABASE_ANON_KEY": "plain"}, clear=False):
+            self.assertEqual(main._supabase_url(""), "https://plain.supabase.co")
+
+
+    def test_scan_insights_route(self):
+        from unittest import mock
+        from backend.api import main
+        scan_id = "00000000-0000-0000-0000-000000000001"
+        self.assertEqual(self.client.post(f"/api/scans/{scan_id}/insights").status_code, 401)
+        items = [{"platform": "blinkit", "observed_at": None, "source_url": None, "normalized": {"product_name_raw": "A 100g", "brand_raw": "A", "price_raw": 100}, "run_scope": {"location": {"name": "Indiranagar"}}}]
+
+        async def fake_user(request):
+            return {"id": "u1"}, "token"
+
+        async def fake_items(scan_id, user_id, access):
+            return {"id": scan_id, "status": "succeeded", "scope": {"queries": ["a"]}}, items, False
+
+        async def fake_analyse(report, scope):
+            return {"headline": "h", "findings": [], "opportunities": [], "watch_outs": [], "provider": "gemini", "model": "m"}
+
+        with mock.patch.object(main, "_require_user", fake_user), mock.patch.object(main, "_scan_items", fake_items), \
+                mock.patch.object(main, "analyse_with_providers", fake_analyse):
+            with mock.patch.object(main, "configured_provider_names", lambda: []):
+                self.assertEqual(self.client.post(f"/api/scans/{scan_id}/insights").status_code, 503)
+            with mock.patch.object(main, "configured_provider_names", lambda: ["gemini"]):
+                result = self.client.post(f"/api/scans/{scan_id}/insights")
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["headline"], "h")
+
+
+    def test_delete_plan_removes_project_and_reports_active_runs(self):
+        from unittest import mock
+        from fastapi import HTTPException
+        from backend.api import main
+        plan_id = "00000000-0000-0000-0000-0000000000aa"
+        self.assertEqual(self.client.delete(f"/api/plans/{plan_id}").status_code, 401)
+        calls = []
+
+        async def fake_user(request):
+            return {"id": "u1"}, "token"
+
+        async def fake_plan(project_id, user_id, access):
+            return {"id": str(project_id)}
+
+        async def fake_rest(method, resource, token, **kwargs):
+            calls.append((method, resource, kwargs.get("params", {})))
+            if method == "GET":
+                return [{"actor_run_id": "run1", "status": "running"}, {"actor_run_id": "run2", "status": "succeeded"}], {}
+            return None, {}
+
+        async def no_token(user_id, access):
+            raise HTTPException(status_code=409, detail="no token")
+
+        with mock.patch.object(main, "_require_user", fake_user), mock.patch.object(main, "_owned_plan", fake_plan), \
+                mock.patch.object(main, "_supabase_rest", fake_rest), mock.patch.object(main, "_saved_apify_token", no_token):
+            result = self.client.delete(f"/api/plans/{plan_id}")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["active_runs"], 1)
+        self.assertEqual(result.json()["stopped_runs"], 0)
+        deletes = [c for c in calls if c[0] == "DELETE"]
+        self.assertEqual(deletes, [("DELETE", "research_projects", {"id": f"eq.{plan_id}", "user_id": "eq.u1"})])
+
 
 if __name__ == "__main__":
     unittest.main()
