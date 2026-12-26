@@ -382,3 +382,14 @@ body.in-wizard .intro>p{display:none}
   .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* sign-in dialog */
+.password-wrap{position:relative}
+.password-wrap .text-input{padding-right:72px}
+.password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:var(--green);font-weight:700;font-size:13px;padding:8px 10px;border-radius:9px;cursor:pointer}
+.password-toggle:hover{background:var(--soft)}
+#auth-submit .spin{display:inline-block;width:14px;height:14px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;margin-right:8px;vertical-align:-2px;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.notice .link-btn{background:none;border:0;padding:0;color:var(--green);font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit}
+.text-input.invalid{border-color:#c2410c}
+@media (prefers-reduced-motion:reduce){#auth-submit .spin{animation:none}}

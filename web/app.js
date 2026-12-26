@@ -22,7 +22,10 @@ async function api(url, body, method = body ? 'POST' : 'GET') {
   });
   let data = {};
   try { data = await response.json(); } catch {}
-  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.');
+  if (!response.ok) {
+    const error = Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.');
+    error.code = data.code || ''; error.status = response.status; throw error;
+  }
   return data;
 }
 function toast(message) {
@@ -51,14 +54,34 @@ function showWizard() {
 function paintRail(step) {
   $$('#rail li').forEach((el, index) => { el.classList.toggle('active', index === step); el.classList.toggle('done', step >= 0 && index < step); });
 }
-function openAuth(mode = 'signup') {
+function openAuth(mode = 'signup', message = '') {
   state.authMode = mode;
-  $('#auth-title').textContent = mode === 'signup' ? 'Create your account.' : 'Welcome back.';
-  $('#auth-submit').textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-  $('#auth-mode').textContent = mode === 'signup' ? 'Already have an account? Sign in' : 'New to Scoutwise? Create account';
-  $('#auth-password').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-  $('#auth-result').innerHTML = '';
+  const signup = mode === 'signup';
+  $('#auth-title').textContent = signup ? 'Create your account.' : 'Welcome back.';
+  $('#auth-description').textContent = signup ? 'Takes a few seconds. Your research and Apify connection stay private to you.' : 'Sign in to pick up your saved research.';
+  $('#auth-submit').textContent = signup ? 'Create account' : 'Sign in';
+  $('#auth-mode').textContent = signup ? 'Already have an account? Sign in' : 'New to Scoutwise? Create account';
+  $('#auth-password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#auth-password-hint').textContent = signup ? 'at least 8 characters' : '';
+  $('#auth-result').innerHTML = message;
+  if (!$('#auth-email').value) $('#auth-email').value = localStorage.getItem('scoutwise:email') || '';
   if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
+  (($('#auth-email').value && !signup) ? $('#auth-password') : $('#auth-email')).focus();
+}
+function authNotice(kind, text) { return `<div class="notice ${kind}">${text}</div>`; }
+function checkAuthFields() {
+  const email = $('#auth-email'), password = $('#auth-password');
+  email.classList.remove('invalid'); password.classList.remove('invalid');
+  const value = email.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { email.classList.add('invalid'); email.focus(); return 'Enter a valid email address, like you@company.com.'; }
+  if (password.value.length < 8) { password.classList.add('invalid'); password.focus(); return 'Use a password of at least 8 characters.'; }
+  return '';
+}
+async function signedIn(message) {
+  state.authenticated = true; $('#signin').textContent = 'My research';
+  if ($('#auth-dialog').open) $('#auth-dialog').close();
+  $('#auth-password').value = '';
+  toast(message); await loadWorkspace();
 }
 function paintStep() {
   $$('.step').forEach((el, index) => el.classList.toggle('active', index === state.step));
@@ -534,23 +557,33 @@ async function finishEmailConfirmation() {
   const error = params.get('error_description') || params.get('error');
   const access = params.get('access_token'), refresh = params.get('refresh_token');
   history.replaceState(null, '', '/auth/callback');
-  if (error) { history.replaceState(null, '', '/'); toast(`Email confirmation failed: ${error}`); return; }
-  if (!access || !refresh) { history.replaceState(null, '', '/'); toast('Email confirmed. Sign in to continue.'); return; }
-  try { await api('/api/auth/session', {access_token:access, refresh_token:refresh}); history.replaceState(null, '', '/'); toast('Email confirmed. You’re signed in.'); }
-  catch (problem) { history.replaceState(null, '', '/'); toast(problem.message); }
+  history.replaceState(null, '', '/');
+  if (error || !access || !refresh) {
+    // Links expire after an hour and work once; some mail apps open them first to scan them.
+    // The account is often confirmed anyway, so the kindest next step is the sign-in form.
+    state.pendingAuth = authNotice('info', error
+      ? 'That confirmation link has expired or was already used. Try signing in below. If that doesn’t work, choose “Create account” again for a fresh link.'
+      : 'Your email is confirmed. Sign in to continue.');
+    return;
+  }
+  try { await api('/api/auth/session', {access_token:access, refresh_token:refresh}); state.welcome = 'Email confirmed. You’re signed in.'; }
+  catch (problem) { state.pendingAuth = authNotice('info', esc(problem.message)); }
 }
 async function boot() {
   try {
+    // Load everything at once; the email-callback exchange must finish before the session check.
+    const metaRequest = api('/api/meta'), integrationsRequest = api('/api/integrations');
     await finishEmailConfirmation();
-    state.meta = await api('/api/meta'); loadCityOptions(); drawPlatforms();
-    const [session, integrations] = await Promise.all([api('/api/session'), api('/api/integrations')]);
+    const [meta, session, integrations] = await Promise.all([metaRequest, api('/api/session'), integrationsRequest]);
+    state.meta = meta; loadCityOptions(); drawPlatforms();
     state.authenticated = session.authenticated; state.authConfigured = session.auth_configured;
     $('#signin').textContent = session.authenticated ? 'My research' : 'Sign in';
     if (!session.auth_configured) $('#signin').title = 'Supabase Auth is not configured yet';
     const providers = integrations.ai_providers || []; state.aiProviders = providers;
     $('#integration-note').textContent = providers.length ? 'Scoutwise AI is on. It suggests shopper search phrases and likely brands for your product. If it’s busy, built-in suggestions are used instead.' : 'Suggestions use Scoutwise’s built-in category templates.';
     showDashboard();
-    if (state.authenticated) await loadWorkspace();
+    if (state.authenticated) { if (state.welcome) toast(state.welcome); await loadWorkspace(); }
+    else if (state.pendingAuth) openAuth('login', state.pendingAuth);
   } catch { toast('Could not load your workspace. Refresh the page to try again.'); }
 }
 
@@ -594,18 +627,42 @@ $('#signout').onclick = async () => {
 };
 $('#auth-mode').onclick = () => openAuth(state.authMode === 'signup' ? 'login' : 'signup');
 $('#auth-close').onclick = () => $('#auth-dialog').close();
+$('#auth-show').onclick = () => {
+  const input = $('#auth-password'), show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('#auth-show').textContent = show ? 'Hide' : 'Show';
+  $('#auth-show').setAttribute('aria-pressed', String(show)); $('#auth-show').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+};
+$('#auth-result').addEventListener('click', event => {
+  const target = event.target.closest('[data-auth-mode]');
+  if (target) openAuth(target.dataset.authMode);
+});
 $('#auth-form').onsubmit = async event => {
-  event.preventDefault(); const button = $('#auth-submit'); button.disabled = true; button.textContent = 'Please wait…';
+  event.preventDefault();
+  const problem = checkAuthFields();
+  if (problem) { $('#auth-result').innerHTML = authNotice('warn', esc(problem)); return; }
+  const button = $('#auth-submit'), signup = state.authMode === 'signup';
+  const email = $('#auth-email').value.trim().toLowerCase();
+  button.disabled = true; button.innerHTML = `<span class="spin" aria-hidden="true"></span>${signup ? 'Creating your account…' : 'Signing in…'}`;
+  $('#auth-result').innerHTML = '';
   try {
-    const result = await api(`/api/auth/${state.authMode}`, {email:$('#auth-email').value, password:$('#auth-password').value});
+    const result = await api(`/api/auth/${state.authMode}`, {email, password:$('#auth-password').value});
+    localStorage.setItem('scoutwise:email', email);
     if (result.confirmation_required) {
-      $('#auth-result').innerHTML = '<div class="notice info">Check your email to confirm your account. The link brings you back to Scoutwise. Already confirmed? Choose “Sign in”.</div>';
+      $('#auth-result').innerHTML = authNotice('success', `<span><strong>Almost there.</strong> We sent a confirmation link to <strong>${esc(email)}</strong>. Open it on this device and you'll come straight back here, signed in. Already confirmed? <button type="button" class="link-btn" data-auth-mode="login">Sign in</button></span>`);
       return;
     }
-    state.authenticated = true; $('#signin').textContent = 'My research'; $('#auth-dialog').close();
-    toast(state.authMode === 'signup' ? 'Account created.' : 'Welcome back.'); await loadWorkspace();
-  } catch (error) { $('#auth-result').innerHTML = `<div class="notice warn">${esc(error.message)}</div>`; }
-  finally { button.disabled = false; button.textContent = state.authMode === 'signup' ? 'Create account' : 'Sign in'; }
+    await signedIn(result.existing ? 'You already had an account, so we signed you in.' : signup ? 'Your account is ready. Start your first research.' : 'Welcome back.');
+  } catch (error) {
+    if (error.code === 'user_already_exists' && signup) {
+      openAuth('login', authNotice('info', 'You already have an account with this email. Enter your password to sign in.'));
+      $('#auth-password').value = ''; $('#auth-password').focus();
+    } else if (error.code === 'invalid_credentials' && !signup) {
+      $('#auth-result').innerHTML = authNotice('warn', `<span>${esc(error.message.replace(/ Check them, or create an account if you're new\.$/, ''))} Check them, or <button type="button" class="link-btn" data-auth-mode="signup">create an account</button>.</span>`);
+    } else {
+      $('#auth-result').innerHTML = authNotice('warn', esc(error.message));
+    }
+  } finally { button.disabled = false; button.textContent = state.authMode === 'signup' ? 'Create account' : 'Sign in'; }
 };
 $('#create-plan').onclick = beginScan;
 $('#save-draft').onclick = async () => { try { await flushDraft(); await loadWorkspace(); toast('Draft saved. You can continue later.'); } catch (error) { toast(error.message); } };

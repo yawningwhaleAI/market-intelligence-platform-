@@ -6,17 +6,17 @@
   <meta name="theme-color" content="#f6f7f1">
   <meta name="description" content="Scoutwise scans Blinkit, Zepto, Instamart, Amazon and Flipkart so you can see how competing brands are priced, locality by locality.">
   <title>Scoutwise — See how brands compare across markets</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=20261222-3">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=20261226-1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=20261222-3">
-  <script defer src="/static/app.js?v=20261222-3"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=20261226-1">
+  <script defer src="/static/app.js?v=20261226-1"></script>
 </head>
 <body>
   <header class="topbar">
     <a class="wordmark" href="/" aria-label="Scoutwise home">
-      <img class="mark" src="/static/logo.svg?v=20261222-3" alt="" width="34" height="34">
+      <img class="mark" src="/static/logo.svg?v=20261226-1" alt="" width="34" height="34">
       <span>scoutwise</span>
     </a>
     <div class="top-meta">
@@ -221,14 +221,17 @@
   <dialog id="auth-dialog">
     <form class="dialog-card" id="auth-form">
       <button type="button" class="dialog-close" id="auth-close" aria-label="Close">×</button>
-      <img class="dialog-mark" src="/static/logo.svg?v=20261222-3" alt="" width="40" height="40">
+      <img class="dialog-mark" src="/static/logo.svg?v=20261226-1" alt="" width="40" height="40">
       <div class="step-kicker">Your Scoutwise account</div>
       <h2 id="auth-title">Create your account.</h2>
       <p class="lead" id="auth-description">Save your research and keep your Apify connection private.</p>
       <label class="field-label" for="auth-email">Email</label>
-      <input id="auth-email" class="text-input" type="email" autocomplete="email" required>
-      <label class="field-label" for="auth-password">Password <span>at least 8 characters</span></label>
-      <input id="auth-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required>
+      <input id="auth-email" class="text-input" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="you@company.com" required>
+      <label class="field-label" for="auth-password">Password <span id="auth-password-hint">at least 8 characters</span></label>
+      <div class="password-wrap">
+        <input id="auth-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required>
+        <button type="button" class="password-toggle" id="auth-show" aria-label="Show password" aria-pressed="false">Show</button>
+      </div>
       <div id="auth-result" class="dialog-result" aria-live="polite"></div>
       <div class="actions">
         <button type="button" class="back" id="auth-mode">Already have an account? Sign in</button>
