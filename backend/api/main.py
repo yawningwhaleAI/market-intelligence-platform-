@@ -801,7 +801,13 @@ async def get_scan(scan_id: UUID, request: Request, offset: int = 0, limit: int 
         scan["status"] = status
         scan["completed_at"] = completed_at
     lifecycle = "running" if active else ("partial" if succeeded and failed else "completed" if succeeded else "failed")
-    await _supabase_rest("PATCH", "research_projects", access, params={"id": f"eq.{scan['project_id']}", "user_id": f"eq.{user['id']}"}, body={"lifecycle_status": lifecycle, "updated_at": datetime.now(timezone.utc).isoformat()})
+    # Only write when the status actually changes, and leave updated_at alone: viewing a
+    # scan is not an edit, so it must not reorder the dashboard.
+    await _supabase_rest(
+        "PATCH", "research_projects", access,
+        params={"id": f"eq.{scan['project_id']}", "user_id": f"eq.{user['id']}", "lifecycle_status": f"neq.{lifecycle}"},
+        body={"lifecycle_status": lifecycle},
+    )
 
     observations: list[dict[str, Any]] = []
     total = 0
@@ -828,7 +834,7 @@ async def get_scan(scan_id: UUID, request: Request, offset: int = 0, limit: int 
     item_count = sum(int(row.get("item_count") or 0) for row in runs)
     actual_cost = round(sum(float(row.get("actual_cost_usd") or 0) for row in runs), 6)
     return {
-        "scan": {"id": scan["id"], "project_id": scan["project_id"], "status": status, "estimate": scan.get("estimate", {}), "created_at": scan["created_at"], "completed_at": scan.get("completed_at")},
+        "scan": {"id": scan["id"], "project_id": scan["project_id"], "status": status, "estimate": scan.get("estimate", {}), "scope": scan.get("scope") or {}, "created_at": scan["created_at"], "completed_at": scan.get("completed_at")},
         "runs": runs, "items": observations, "item_count": item_count, "items_total": total,
         "actual_cost_usd": actual_cost, "active": active, "offset": page_offset if runs else 0,
         "limit": min(max(limit, 1), 200),

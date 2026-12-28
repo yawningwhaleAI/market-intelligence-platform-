@@ -109,6 +109,42 @@ class AIProviderTests(unittest.TestCase):
         self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k"}), ["gemini"])
         self.assertEqual(configured_provider_names({"GEMINI_API_KEY": "k", "GEMINI_FALLBACK_MODEL": "none"}), ["gemini"])
 
+    def test_slow_main_model_leaves_time_for_the_fallback(self):
+        import time
+        from unittest import mock
+        from backend.api import ai_providers
+        calls = []
+
+        async def fake_post(url, headers, payload):
+            calls.append(url)
+            if DEFAULT_GEMINI_MODEL in url:
+                await asyncio.sleep(5)  # would blow the budget if it were allowed to finish
+            return {"candidates": [{"content": {"parts": [{"text": '{"headline":"ok","findings":["a"]}'}]}}]}
+
+        with mock.patch.multiple(ai_providers, AI_TOTAL_BUDGET_S=0.6, AI_FIRST_TRY_CAP_S=0.2, AI_MIN_ATTEMPT_S=0.05):
+            started = time.monotonic()
+            result = asyncio.run(analyse_with_providers({"summary": {}}, environ={"GEMINI_API_KEY": "k"}, post_json=fake_post))
+            elapsed = time.monotonic() - started
+        self.assertIsNotNone(result)
+        self.assertEqual(result["model"], DEFAULT_GEMINI_FALLBACK_MODEL)
+        self.assertEqual(len(calls), 2)
+        self.assertLess(elapsed, 1.0)
+
+    def test_all_attempts_stop_within_the_budget(self):
+        import time
+        from unittest import mock
+        from backend.api import ai_providers
+
+        async def stuck(url, headers, payload):
+            await asyncio.sleep(5)
+
+        with mock.patch.multiple(ai_providers, AI_TOTAL_BUDGET_S=0.5, AI_FIRST_TRY_CAP_S=0.2, AI_MIN_ATTEMPT_S=0.05):
+            started = time.monotonic()
+            result = asyncio.run(suggest_with_providers({"product": "makhana"}, environ={"GEMINI_API_KEY": "k"}, post_json=stuck))
+            elapsed = time.monotonic() - started
+        self.assertEqual(result["source"], "rule_based_fallback")
+        self.assertLess(elapsed, 0.9)
+
 
 if __name__ == "__main__":
     unittest.main()

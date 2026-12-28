@@ -232,10 +232,15 @@ function statusLabel(value) {
 }
 function relativeDate(value) {
   if (!value) return '';
-  const date = new Date(value), days = Math.floor((Date.now() - date) / 86400000);
-  if (days < 1) return `Today, ${date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}`;
-  if (days < 2) return 'Yesterday';
-  return date.toLocaleDateString([], {day:'numeric', month:'short'});
+  // Compare calendar days in the viewer's time zone, not 24-hour spans.
+  const date = new Date(value), now = new Date();
+  if (Number.isNaN(date.getTime())) return '';
+  const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((dayStart(now) - dayStart(date)) / 86400000);
+  const time = date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  if (days <= 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  return date.toLocaleDateString([], {day:'numeric', month:'short', ...(date.getFullYear() === now.getFullYear() ? {} : {year:'numeric'})});
 }
 function renderPlanList(plans) {
   state.plans = plans;
@@ -383,6 +388,22 @@ function runCards(runs) {
     return `<div class="run-card ${esc(run.status)}">${pfTile(run.platform)}<span><b>${esc(platformName(run.platform))}</b><small>${esc(detail)}</small></span><span class="status-pill ${esc(run.status)}">${esc(statusLabel(run.status))}</span></div>`;
   }).join('')}</div>`;
 }
+function sameList(a = [], b = []) {
+  const norm = list => list.map(value => String(value).trim().toLowerCase()).sort().join('|');
+  return norm(a) === norm(b);
+}
+function scanScopeLine(scan) {
+  // A scan keeps the brief it ran with; the plan above may have been edited since.
+  const scope = scan.scope || {}, queries = scope.queries || [], places = (scope.locations || []).map(place => place.name).filter(Boolean);
+  if (!scope.product && !queries.length) return '';
+  const plan = state.plan || {}, planScope = plan.scope || {};
+  const edited = String(scope.product || '').trim().toLowerCase() !== String(plan.brief?.product || '').trim().toLowerCase()
+    || !sameList(queries, planScope.queries) || !sameList(scope.platforms, planScope.platforms)
+    || !sameList(places, (planScope.locations || []).map(place => place.name));
+  const searched = `${scope.product ? `“${scope.product}”` : 'This scan'} · ${queries.length} search phrase${queries.length === 1 ? '' : 's'}${queries.length ? ` (${queries.slice(0, 3).join(', ')}${queries.length > 3 ? '…' : ''})` : ''} · ${places.length ? places.join(', ') : 'national'}`;
+  const line = `<div class="scan-scope"><b>This scan searched:</b> ${esc(searched)}</div>`;
+  return edited ? `${line}<div class="notice warn">This scan ran before the plan was edited, so its results are for the setup listed here, not the current plan. Press “Run new scan” to search the current plan.</div>` : line;
+}
 function renderScan(data, append = false) {
   const target = $('#scan-results'); target.hidden = false;
   const scan = data.scan;
@@ -403,7 +424,7 @@ function renderScan(data, append = false) {
   const canCompare = !data.active && data.items_total > 0;
   const exportLink = data.items_total > 0 ? `<a class="outline export-link" href="/api/scans/${esc(scan.id)}/export.csv" download>Download CSV</a>` : '';
   const when = relativeDate(state.scans.find(item => item.id === scan.id)?.created_at);
-  target.innerHTML = `<div class="results-head"><h3>Scan results <span class="status-pill ${esc(scan.status)}">${esc(statusLabel(scan.status))}</span></h3>${exportLink}</div><div class="scan-summary">${stateText ? `${esc(stateText)} ` : ''}${when ? `${esc(when)} · ` : ''}${data.item_count} products saved · estimated $${Number(scan.estimate?.estimated_cost_usd || 0).toFixed(2)} · actual Apify charge so far $${Number(data.actual_cost_usd || 0).toFixed(2)}</div>${runCards(data.runs)}${errors}<div id="report-area"></div><div id="rows-area">${table}<div class="actions">${data.items_total > 0 ? `<span class="action-note">Showing ${Math.min(nextOffset, data.items_total)} of ${data.items_total} saved products</span>` : '<span></span>'}${more}</div></div>`;
+  target.innerHTML = `<div class="results-head"><h3>Scan results <span class="status-pill ${esc(scan.status)}">${esc(statusLabel(scan.status))}</span></h3>${exportLink}</div><div class="scan-summary">${stateText ? `${esc(stateText)} ` : ''}${when ? `${esc(when)} · ` : ''}${data.item_count} products saved · estimated $${Number(scan.estimate?.estimated_cost_usd || 0).toFixed(2)} · actual Apify charge so far $${Number(data.actual_cost_usd || 0).toFixed(2)}</div>${scanScopeLine(scan)}${runCards(data.runs)}${errors}<div id="report-area"></div><div id="rows-area">${table}<div class="actions">${data.items_total > 0 ? `<span class="action-note">Showing ${Math.min(nextOffset, data.items_total)} of ${data.items_total} saved products</span>` : '<span></span>'}${more}</div></div>`;
   if (canCompare) loadReport(scan.id);
   const loadMore = $('#load-more');
   if (loadMore) loadMore.onclick = async () => { state.itemOffset = nextOffset; await refreshScan(false); };
@@ -670,7 +691,8 @@ $('#wizard-exit').onclick = async () => { try { await flushDraft(); await loadWo
 $('#detail-back').onclick = () => { clearTimeout(state.scanTimer); state.scanTimer = null; loadWorkspace(); };
 $('#delete-plan').onclick = () => { if (state.projectId) confirmDelete(state.projectId, state.plan?.brief?.product || state.plan?.name || 'this research'); };
 $('#edit-plan').onclick = async () => {
-  try { clearTimeout(state.scanTimer); state.scanTimer = null; const data = await api(`/api/plans/${state.projectId}`); restorePlanIntoWizard(data.plan); }
+  try { clearTimeout(state.scanTimer); state.scanTimer = null; const data = await api(`/api/plans/${state.projectId}`); restorePlanIntoWizard(data.plan);
+    if ((data.scans || []).length) toast('Earlier scans keep the phrases and places they ran with. Run a new scan after editing to see results for the new setup.'); }
   catch (error) { toast(error.message); }
 };
 $('#detail-connect-apify').onclick = () => $('#apify-dialog').showModal();

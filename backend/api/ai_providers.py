@@ -1,10 +1,12 @@
 """Server-side suggestion routing with provider failover and an offline fallback."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import re
+import time
 from typing import Any, Awaitable, Callable
 from urllib.parse import quote
 
@@ -20,6 +22,21 @@ DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"  # current stable Flash model (checked
 DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 PostJson = Callable[[str, dict[str, str], dict[str, Any]], Awaitable[dict[str, Any]]]
+
+# Vercel stops the function at 30 s (vercel.json maxDuration). All AI attempts for one
+# request share this budget, leaving room for the Supabase reads around them. The first
+# model may not use it all, so the lighter fallback still gets a real chance.
+AI_TOTAL_BUDGET_S = 22.0
+AI_FIRST_TRY_CAP_S = 13.0
+AI_MIN_ATTEMPT_S = 3.0
+
+
+async def _within_budget(make_call: Callable[[], Awaitable[dict[str, Any]]], deadline: float, is_last: bool) -> dict[str, Any]:
+    """Run one provider call with whatever time is left; earlier attempts are capped so later ones can run."""
+    remaining = deadline - time.monotonic()
+    if remaining < AI_MIN_ATTEMPT_S:
+        raise TimeoutError("no time left in the AI request budget")
+    return await asyncio.wait_for(make_call(), timeout=remaining if is_last else min(remaining, AI_FIRST_TRY_CAP_S))
 
 
 async def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
@@ -39,7 +56,7 @@ def _failure_reason(exc: Exception, key: str) -> str:
         except Exception:
             detail = exc.response.text[:200]
         reason = f"HTTP {exc.response.status_code} {detail}"
-    elif isinstance(exc, httpx.TimeoutException):
+    elif isinstance(exc, (httpx.TimeoutException, TimeoutError)):
         reason = "timed out"
     else:
         reason = f"{type(exc).__name__}: {exc}"
@@ -196,10 +213,12 @@ async def suggest_with_providers(
     audience = str(brief.get("audience", "")).strip()[:240]
     fallback = suggest_scope(product, industry, segments)
     request = post_json or _http_post_json
-    for provider, key, model in _providers(env):
+    providers = _providers(env)
+    deadline = time.monotonic() + AI_TOTAL_BUDGET_S
+    for index, (provider, key, model) in enumerate(providers):
         try:
             url, headers, payload = _request_for(provider, key, model, product, industry, segments, audience)
-            response = await request(url, headers, payload)
+            response = await _within_budget(lambda: request(url, headers, payload), deadline, index == len(providers) - 1)
             result = _normalise(_parse_json(_json_text(provider, response)), fallback)
             return {**result, "source": "ai", "provider": provider}
         except Exception as exc:
@@ -266,10 +285,12 @@ async def analyse_with_providers(
     env = os.environ if environ is None else environ
     user = json.dumps(_analysis_digest(report, scope or {}), ensure_ascii=False, default=str)
     request = post_json or _http_post_json
-    for provider, key, model in _providers(env):
+    providers = _providers(env)
+    deadline = time.monotonic() + AI_TOTAL_BUDGET_S
+    for index, (provider, key, model) in enumerate(providers):
         try:
             url, headers, payload = _build_request(provider, key, model, ANALYSIS_SYSTEM, user, 1200)
-            response = await request(url, headers, payload)
+            response = await _within_budget(lambda: request(url, headers, payload), deadline, index == len(providers) - 1)
             return {**_analysis_result(_parse_json(_json_text(provider, response))), "provider": provider, "model": model}
         except Exception as exc:
             # Log only a redacted reason; never the request, headers or key.

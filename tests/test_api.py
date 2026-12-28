@@ -101,6 +101,37 @@ class ApiTests(unittest.TestCase):
         deletes = [c for c in calls if c[0] == "DELETE"]
         self.assertEqual(deletes, [("DELETE", "research_projects", {"id": f"eq.{plan_id}", "user_id": "eq.u1"})])
 
+    def test_viewing_a_scan_returns_its_scope_and_does_not_touch_updated_at(self):
+        from unittest import mock
+        from backend.api import main
+        scan_id = "00000000-0000-0000-0000-0000000000bb"
+        scope = {"product": "chips", "queries": ["chips"], "platforms": ["blinkit"], "locations": [{"name": "Greater Kailash"}]}
+        calls = []
+
+        async def fake_user(request):
+            return {"id": "u1"}, "token"
+
+        async def fake_rest(method, resource, token, **kwargs):
+            calls.append((method, resource, kwargs.get("params", {}), kwargs.get("body")))
+            if method == "GET" and resource == "research_scans":
+                return [{"id": scan_id, "project_id": "p1", "status": "succeeded", "estimate": {}, "scope": scope,
+                         "created_at": "2026-12-22T15:03:30+00:00", "completed_at": "2026-12-22T15:10:00+00:00"}], {}
+            if method == "GET" and resource == "research_runs":
+                return [{"id": "r1", "platform": "blinkit", "status": "succeeded", "item_count": 2, "actual_cost_usd": 0.01}], {}
+            if method == "GET":
+                return [], {"content-range": "0-0/0"}
+            return None, {}
+
+        with mock.patch.object(main, "_require_user", fake_user), mock.patch.object(main, "_supabase_rest", fake_rest):
+            result = self.client.get(f"/api/scans/{scan_id}")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["scan"]["scope"], scope)
+        project_patches = [c for c in calls if c[0] == "PATCH" and c[1] == "research_projects"]
+        self.assertEqual(len(project_patches), 1)
+        _, _, params, body = project_patches[0]
+        self.assertEqual(params["lifecycle_status"], "neq.completed")
+        self.assertEqual(body, {"lifecycle_status": "completed"})
+
 
 if __name__ == "__main__":
     unittest.main()
