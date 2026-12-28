@@ -92,6 +92,12 @@ def home():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/lightspeed")
+def lightspeed_case_study():
+    # Public, sign-in free case study built from real Scoutwise scans.
+    return FileResponse(WEB / "lightspeed.html")
+
+
 @app.get("/auth/callback")
 def auth_callback():
     # Supabase redirects the verified session to the SPA, which exchanges it

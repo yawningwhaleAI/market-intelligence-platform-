@@ -9,6 +9,12 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
 
+    def test_lightspeed_case_study_is_public(self):
+        response = self.client.get("/lightspeed")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertIn("Lightspeed", response.text)
+
     def test_health_and_metadata(self):
         self.assertEqual(self.client.get("/api/health").json()["product"], "Scoutwise")
         meta = self.client.get("/api/meta").json()
