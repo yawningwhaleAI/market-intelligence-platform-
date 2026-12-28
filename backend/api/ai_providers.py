@@ -30,20 +30,70 @@ AI_TOTAL_BUDGET_S = 22.0
 AI_FIRST_TRY_CAP_S = 13.0
 AI_MIN_ATTEMPT_S = 3.0
 
+# Phrase suggestions sit between the founder and the next step, so they get a much
+# shorter budget: the fast model answers well inside it, and if it doesn't, the
+# built-in suggestions are shown instead of keeping the founder waiting.
+SUGGEST_BUDGET_S = 5.0
+SUGGEST_CACHE_TTL_S = 6 * 60 * 60
+SUGGEST_CACHE_MAX = 256
+_SUGGEST_CACHE: dict[tuple[str, ...], tuple[float, dict[str, Any]]] = {}
 
-async def _within_budget(make_call: Callable[[], Awaitable[dict[str, Any]]], deadline: float, is_last: bool) -> dict[str, Any]:
+
+async def _within_budget(make_call: Callable[[], Awaitable[dict[str, Any]]], deadline: float, is_last: bool,
+                         first_try_cap: float | None = None) -> dict[str, Any]:
     """Run one provider call with whatever time is left; earlier attempts are capped so later ones can run."""
     remaining = deadline - time.monotonic()
     if remaining < AI_MIN_ATTEMPT_S:
         raise TimeoutError("no time left in the AI request budget")
-    return await asyncio.wait_for(make_call(), timeout=remaining if is_last else min(remaining, AI_FIRST_TRY_CAP_S))
+    cap = AI_FIRST_TRY_CAP_S if first_try_cap is None else first_try_cap
+    return await asyncio.wait_for(make_call(), timeout=remaining if is_last else min(remaining, cap))
+
+
+def _fast_first(providers: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """Within each provider, try Flash-Lite models first: they answer in seconds, while the full
+    Flash model thinks first. The provider order (AI_PROVIDER_ORDER) is kept as configured."""
+    names = list(dict.fromkeys(name for name, _, _ in providers))
+    return sorted(providers, key=lambda item: (names.index(item[0]), 0 if "flash-lite" in item[2] else 1))
+
+
+def _cache_key(product: str, industry: str, audience: str, segments: list[str]) -> tuple[str, ...]:
+    return tuple(" ".join(part.lower().split()) for part in (product, industry, audience, *segments))
+
+
+def _cached_suggestion(key: tuple[str, ...]) -> dict[str, Any] | None:
+    hit = _SUGGEST_CACHE.get(key)
+    if not hit:
+        return None
+    stored_at, value = hit
+    if time.monotonic() - stored_at > SUGGEST_CACHE_TTL_S:
+        _SUGGEST_CACHE.pop(key, None)
+        return None
+    return {**value}
+
+
+def _remember_suggestion(key: tuple[str, ...], value: dict[str, Any]) -> None:
+    if len(_SUGGEST_CACHE) >= SUGGEST_CACHE_MAX:
+        _SUGGEST_CACHE.pop(min(_SUGGEST_CACHE, key=lambda k: _SUGGEST_CACHE[k][0]), None)
+    _SUGGEST_CACHE[key] = (time.monotonic(), {**value})
+
+
+_AI_CLIENT: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def _ai_http() -> httpx.AsyncClient:
+    """One keep-alive client per event loop, so warm requests skip a fresh TLS handshake to the provider."""
+    global _AI_CLIENT
+    loop = asyncio.get_running_loop()
+    if _AI_CLIENT is None or _AI_CLIENT[0] is not loop or _AI_CLIENT[1].is_closed:
+        _AI_CLIENT = (loop, httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=5.0),
+                                              limits=httpx.Limits(max_keepalive_connections=5, keepalive_expiry=60)))
+    return _AI_CLIENT[1]
 
 
 async def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=5.0)) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        return response.json()
+    response = await _ai_http().post(url, headers=headers, json=payload)
+    response.raise_for_status()
+    return response.json()
 
 
 def _failure_reason(exc: Exception, key: str) -> str:
@@ -195,7 +245,11 @@ def _build_request(provider: str, key: str, model: str, system: str, user: str, 
         {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25, "maxOutputTokens": max_tokens * 4},
+            "generationConfig": {
+                "responseMimeType": "application/json", "temperature": 0.25, "maxOutputTokens": max_tokens * 4,
+                # Flash-Lite supports "minimal" (lowest latency); the full Flash model rejects it, so leave that one alone.
+                **({"thinkingConfig": {"thinkingLevel": "minimal"}} if "flash-lite" in model else {}),
+            },
         },
     )
 
@@ -212,15 +266,21 @@ async def suggest_with_providers(
     segments = [str(item).strip()[:100] for item in brief.get("segments", []) if str(item).strip()][:8]
     audience = str(brief.get("audience", "")).strip()[:240]
     fallback = suggest_scope(product, industry, segments)
+    cache_key = _cache_key(product, industry, audience, segments)
+    cached = _cached_suggestion(cache_key)
+    if cached:
+        return cached
     request = post_json or _http_post_json
-    providers = _providers(env)
-    deadline = time.monotonic() + AI_TOTAL_BUDGET_S
+    providers = _fast_first(_providers(env))
+    deadline = time.monotonic() + SUGGEST_BUDGET_S
     for index, (provider, key, model) in enumerate(providers):
         try:
             url, headers, payload = _request_for(provider, key, model, product, industry, segments, audience)
-            response = await _within_budget(lambda: request(url, headers, payload), deadline, index == len(providers) - 1)
-            result = _normalise(_parse_json(_json_text(provider, response)), fallback)
-            return {**result, "source": "ai", "provider": provider}
+            response = await _within_budget(lambda: request(url, headers, payload), deadline,
+                                            index == len(providers) - 1, first_try_cap=SUGGEST_BUDGET_S)
+            result = {**_normalise(_parse_json(_json_text(provider, response)), fallback), "source": "ai", "provider": provider}
+            _remember_suggestion(cache_key, result)
+            return result
         except Exception as exc:
             # Log only a redacted reason; never the request, headers or key.
             logger.warning("AI provider %s (%s) failed: %s", provider, model, _failure_reason(exc, key))
