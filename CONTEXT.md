@@ -1,6 +1,6 @@
 # Scoutwise — Project Context
 
-**Last updated:** 12 October 2026  
+**Last updated:** 21 December 2026  
 **Purpose:** Give a new contributor or AI coding assistant enough context to continue the current Scoutwise build.
 
 ## Product
@@ -30,13 +30,14 @@ The location list is a starter set of localities. It does not verify platform av
 
 ## Implementation
 
-- **Frontend:** static HTML, CSS, and vanilla JavaScript in `public/`.
+- **Frontend:** static HTML, CSS, and vanilla JavaScript in `web/`, served at `/static` (moved from `public/`, which Vercel reserves for its own static serving). The look is the "Daylight" theme: Plus Jakarta Sans from Google Fonts, forest green `#1f6b4f` with lime `#d4ed79` accents. The logo mark (a magnifier whose lens holds rising price bars) is `web/logo.svg`, also used as `web/favicon.svg`. Results show product cards with marketplace images (loaded directly from each platform's CDN), a brand price-range chart, and the comparison tables.
 - **Backend:** Python FastAPI in `backend/api/main.py`; `index.py` exposes the app for Vercel’s Python function routing.
 - **Configuration:** YAML actor, locality, brand, and query files in `backend/config/`.
 - **Apify client:** REST helpers in `backend/scrapers/apify_rest.py` and normalization helpers under `backend/processors/`.
 - **Database/auth:** Supabase Auth REST endpoints and Postgres REST calls, with schema in `supabase/migrations/202610020001_scoutwise_foundation.sql`.
 - **Auth confirmation:** Supabase confirmation links return to `/auth/callback`; the browser sends the URL-fragment session to the backend, which verifies it and sets HTTP-only cookies. Session checks refresh expired access tokens with the refresh cookie.
-- **Hosting configuration:** `vercel.json` routes requests to `index.py`.
+- **Hosting configuration:** Vercel's FastAPI support loads `app` from `index.py`; `vercel.json` sets the function duration and excludes tests/docs from the bundle; `.python-version` pins 3.12.
+- **Comparison:** `backend/processors/compare.py` builds the brand, platform × locality, and price-gap views and the CSV export from saved observation rows only.
 
 ### Backend routes
 
@@ -57,9 +58,12 @@ The location list is a starter set of localities. It does not verify platform av
 | `POST /api/plans` | Save an owner-scoped research plan |
 | `GET /api/plans` and `GET /api/plans/{project_id}` | List the signed-in user's plans and scan history |
 | `PUT /api/plans/{project_id}` | Autosave a research draft |
+| `DELETE /api/plans/{project_id}` | Delete a plan with its scans, runs and saved products (cascade); tries to abort Apify runs still queued or running |
 | `GET /api/apify/status` | Check for the user's saved Apify connection |
 | `POST /api/plans/{project_id}/scans` | Save a scan batch/run rows and start Apify actors |
 | `GET /api/scans/{scan_id}` | Refresh run status, import datasets, and return saved results |
+| `GET /api/scans/{scan_id}/report` | Competitor price comparison from saved rows (no Apify calls) |
+| `GET /api/scans/{scan_id}/export.csv` | All saved rows for a scan as CSV |
 
 ## Integrations and data
 
@@ -93,7 +97,7 @@ Provider names and keys have been configured locally, but previous live suggesti
 
 ### Cost estimation and actor scope
 
-`backend/api/pricing.py` estimates based on the measured costs recorded in `backend/config/actors.yaml`, applies a 1.5x buffer, and compares the result with the lower of the user budget and configured default run cap (currently `$5` unless overridden). This is a pre-run estimate, not a guaranteed Apify charge or an account/monthly limit.
+`backend/api/pricing.py` estimates from each actor's listed pay-per-result price and start fee in `backend/config/actors.yaml` (rechecked 21 Dec 2026; the September pilot costs are kept there for history), counts actor runs and result caps the same way `research.build_actor_jobs` does, flags localities an actor cannot take, applies a 1.5x buffer, and compares the result with the lower of the user budget and configured default run cap (currently `$5` unless overridden). This is a pre-run estimate, not a guaranteed Apify charge or an account/monthly limit.
 
 The configured actors cover Blinkit, Zepto, Instamart, Amazon.in, and Flipkart. Current locality and field coverage assumptions come from the bundled pilot notes. Amazon and Flipkart actors are national-only; quick-commerce actors accept locality/city-specific inputs with platform-specific limitations.
 
@@ -101,9 +105,12 @@ The configured actors cover Blinkit, Zepto, Instamart, Amazon.in, and Flipkart. 
 
 - A live, paid end-to-end Apify scan has not yet been run for verification. Start with one platform, one locality, and low depth before relying on actor field mappings.
 - Status refresh and dataset import happen when a signed-in user opens a scan. Apify continues remotely if the browser closes; reopening resumes sync. A scheduled background poller is not configured.
-- Current results are a saved product-row table. Richer price comparisons, charts, trends, brand views, and CSV export remain future product work.
+- Results now include brand price ranges, a platform × locality view, cross-locality/platform price gaps, and CSV export, all from saved rows of one scan. Trends across scans are not built yet.
+- Product matching across platforms uses brand + name + pack size and is a heuristic. Brands missing from an actor are inferred from the title and marked as such.
+- 21 Dec 2026 actor recheck: Blinkit `maxResults` and Flipkart `maxProducts` cap the whole run, and Zepto's `maxItems` caps the whole run across localities; the job builder now sizes them per phrase × locality. Flipkart `withDetails` is off to avoid its $0.01/product detail charge. Apify returned "insufficient permissions" for `clearrun/amazon-products`, so its current price and availability are unconfirmed; test Amazon with a tiny scan before relying on it.
+- The comparison view has been checked in a browser against a mocked Supabase with sample rows only; it has not yet run on real scan data.
 - There is no verified dark-store-density map or platform serviceability lookup.
-- A Vercel deployment has not been confirmed. Local dev is open on port 8003 in the user's browser.
+- A Vercel deployment has not been confirmed. Deployment steps are in the README.
 
 ## Local development
 
@@ -127,16 +134,14 @@ Required/optional environment variable names are documented in `.env.example`:
 - `SCOUTWISE_SITE_URL` (local app origin for confirmation links; set to the production Vercel URL at deployment)
 - `ENVIRONMENT=development` for local HTTP so auth cookies work; use a production value behind HTTPS
 - `SCOUTWISE_CREDENTIAL_ENCRYPTION_KEY`
-- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`
+- Optional: `AI_PROVIDER_ORDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL` (defaults to `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (defaults to `gemini-3.5-flash-lite`, tried when the main model is overloaded; `none` disables). A configured provider (shown to users as Scoutwise AI) powers brief suggestions (shopper search phrases, likely brands and narrower refinements) and the optional post-scan AI analysis (`POST /api/scans/{id}/insights`), which sends only aggregated report figures, never raw rows, links or credentials.
 - Optional: `SCOUTWISE_DEFAULT_RUN_CAP_USD`
 
 The real `.env` must stay local and must never be committed or pasted into chat. Do not put provider keys, Apify tokens, or Supabase secret/service-role keys in frontend code.
 
 ## Verification and repository state
 
-The repository contains unit tests under `tests/` for API behavior, pricing, discovery, credential encryption, and AI-provider routing. Eleven local checks were reported passing earlier in the build conversation; they have not been rerun as part of preparing this context file.
-
-At the time of writing, the current branch is `feat/scoutwise-foundation`. The project files are still untracked in Git (`??`); no commit, push, or Vercel deployment is confirmed. Preserve local `.env` while preparing the first commit and verify `.gitignore` excludes it.
+The source is committed on `main` in GitHub. `python -m unittest discover -s tests -p "test_*.py"` runs 32 tests (API, pricing, actor jobs, comparison, discovery, credentials, AI routing); they passed on 22 Dec 2026. No Vercel deployment is confirmed yet. `.env` stays local and is excluded by `.gitignore`.
 
 ## Suggested next steps
 

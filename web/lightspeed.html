@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scoutwise for Lightspeed India: price intelligence on Zepto and GlobalBees</title>
+<meta name="description" content="Real price scans of Zepto and GlobalBees' The Butternut Co. across Blinkit, Zepto, Instamart and Flipkart. Run 28 Dec 2026 in Delhi with Scoutwise.">
+<style>
+:root{--ink:#16201b;--soft:#4a5650;--faint:#7a857f;--line:#e3e6e1;--paper:#fbfaf6;--card:#fff;--accent:#1f6b4f;--accent-soft:#e7f1ec;--warn:#9b3d2a;--warn-soft:#f6e9e5;--mid:#c9cfc9}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:880px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+h1{font-size:clamp(30px,5vw,44px);margin:10px 0 16px}
+h2{font-size:clamp(24px,3.4vw,30px);margin:0 0 12px}
+h3{font-size:19px;margin:28px 0 10px}
+p{margin:0 0 14px}
+a{color:var(--accent)}
+.kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+header{padding:44px 0 26px;border-bottom:1px solid var(--line)}
+.byline{color:var(--faint);font-size:14px}
+.lede{font-size:19px;color:var(--soft);max-width:720px}
+section{padding:40px 0;border-bottom:1px solid var(--line)}
+.verdicts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+.verdict{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:18px 18px 14px}
+.verdict small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:6px}
+.verdict b{display:block;font-family:Georgia,serif;font-size:20px;line-height:1.3;margin-bottom:8px}
+.verdict p{font-size:15px;color:var(--soft);margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 6px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.stat b{display:block;font-size:26px;font-family:Georgia,serif}
+.stat span{font-size:13px;color:var(--faint)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.step i{font-style:normal;font-weight:700;color:var(--accent);font-size:13px}
+.step p{font-size:15px;color:var(--soft);margin:6px 0 0}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.split{display:flex;height:34px;border-radius:6px;overflow:hidden;margin:14px 0 8px;font-size:13px;font-weight:700;color:#fff}
+.split div{display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--soft)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.table-wrap{overflow-x:auto;margin:10px 0 6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:700;background:#f6f7f4}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.good{color:var(--accent);font-weight:700}
+.bad{color:var(--warn);font-weight:700}
+.note{font-size:13px;color:var(--faint)}
+.bars{margin:12px 0 6px}
+.bar{display:grid;grid-template-columns:230px 1fr 80px;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.bar .track{background:#eef0ec;border-radius:4px;height:16px;position:relative}
+.bar .fill{background:var(--mid);height:100%;border-radius:4px}
+.bar.hl .fill{background:var(--warn)}
+.bar.hl span:first-child{font-weight:700}
+.bar .val{text-align:right;font-variant-numeric:tabular-nums}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card);font-size:14px}
+.grid3 div{padding:10px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.actions{counter-reset:a;list-style:none;padding:0;margin:14px 0 0}
+.actions li{counter-increment:a;position:relative;padding:12px 14px 12px 46px;background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+.actions li::before{content:counter(a);position:absolute;left:14px;top:12px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.callout{background:var(--accent-soft);border-radius:8px;padding:16px 18px;margin-top:18px}
+.limits li{margin-bottom:8px;color:var(--soft)}
+footer{padding:30px 0 50px;color:var(--faint);font-size:14px}
+@media (max-width:720px){
+ .verdicts,.steps{grid-template-columns:1fr}
+ .stats{grid-template-columns:1fr 1fr}
+ .bar{grid-template-columns:120px 1fr 62px;font-size:13px}
+ .lede{font-size:17px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="kicker">Scoutwise · for Lightspeed India</div>
+  <h1>What competitor prices say about two Lightspeed portfolio companies</h1>
+  <p class="lede">I built Scoutwise, a price intelligence tool that scans Blinkit, Zepto, Instamart, Amazon and Flipkart for any product. On 28 December 2026 I pointed it at Zepto and at GlobalBees' The Butternut Co. Every number below comes from those scans.</p>
+  <p class="byline">Aryan Singh · Scans run 28 Dec 2026 · Delhi (Greater Kailash, Mayur Vihar Phase 1, Dwarka) · From public listings</p>
+  <div class="verdicts">
+   <div class="verdict"><small>Zepto</small><b>Branded staples are price-matched. The house brand is where Zepto can win, and its edge is thin.</b><p>On 33 identical products, Zepto was cheapest on 8, level on 14 and dearer on 11, mostly by ₹1 to ₹5. Its own Daily Good atta is 19% under Aashirvaad on Zepto, but only 4 to 5% under Pillsbury on Blinkit and Instamart.</p></div>
+   <div class="verdict" style="border-left-color:var(--warn)"><small>GlobalBees · The Butternut Co.</small><b>A distribution gap, not a pricing problem.</b><p>Its peanut butter and almond butter were not found on Blinkit, Zepto or Instamart. Rivals Pintola and MyFitness fill that shelf at prices Butternut already matches on its own store. Its one listed spread costs 1.7 times a Nutella jar per 100 g.</p></div>
+  </div>
+ </div>
+</header>
+
+<section>
+ <div class="wrap">
+  <h2>What Scoutwise does</h2>
+  <p>A category team or an investor types a product. Scoutwise suggests the phrases shoppers search, shows the cost of the scan before it runs, scans each marketplace by neighbourhood, and turns the results into a brand and price comparison.</p>
+  <div class="steps">
+   <div class="step"><i>1 · Plan</i><p>Type "peanut butter". Scoutwise AI proposes search phrases and likely brands. Pick apps and neighbourhoods.</p></div>
+   <div class="step"><i>2 · Scan</i><p>Live listings are pulled per app and per area: price, MRP, pack size, stock and links. The cost is shown up front.</p></div>
+   <div class="step"><i>3 · Compare</i><p>Brands, price per pack and per 100 g, discounts, stock gaps and the same product priced across apps.</p></div>
+  </div>
+  <div class="stats">
+   <div class="stat"><b>1,312</b><span>product listings collected</span></div>
+   <div class="stat"><b>5</b><span>categories scanned</span></div>
+   <div class="stat"><b>4</b><span>apps covered</span></div>
+   <div class="stat"><b>$3.16</b><span>total scraping cost</span></div>
+  </div>
+  <p class="note">Stack: vanilla JS front end, FastAPI on Vercel, Supabase auth and storage, Apify scrapers per marketplace, Gemini for search suggestions with a rules fallback. Live at <a href="https://scoutwise-flame.vercel.app/">scoutwise-flame.vercel.app</a>.</p>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <div class="kicker">Portfolio company 1</div>
+  <h2>Zepto: is it cheaper than Blinkit and Instamart?</h2>
+  <p>Zepto's valuation went from $7B (Oct 2025) to $4.5B (Aug 2026) and its IPO was paused. In a three-way race, price perception on everyday staples is part of the story. So I scanned four staples (atta, butter, eggs, Maggi noodles) on all three apps in the same Delhi neighbourhoods, then matched identical products: same brand, same variant, same pack.</p>
+
+  <h3>33 identical products, lowest listed price per app</h3>
+  <div class="split" role="img" aria-label="Zepto cheapest on 8, same price on 14, dearer on 11 of 33 products">
+   <div style="flex:8;background:var(--accent)">8 cheaper</div>
+   <div style="flex:14;background:#8b958f">14 same</div>
+   <div style="flex:11;background:var(--warn)">11 dearer</div>
+  </div>
+  <div class="legend"><span><i style="background:var(--accent)"></i>Zepto cheapest</span><span><i style="background:#8b958f"></i>Same price as the cheapest rival</span><span><i style="background:var(--warn)"></i>A rival is cheaper</span></div>
+  <p style="margin-top:14px">27 of 33 products were within ₹5 of the cheapest rival. Amul butter and Maggi were the same price on every app that listed them. The gaps that matter are few, which makes them easy to act on:</p>
+  <div class="table-wrap"><table>
+   <thead><tr><th>Product</th><th class="num">Zepto</th><th class="num">Blinkit</th><th class="num">Instamart</th><th>Zepto vs cheapest</th></tr></thead>
+   <tbody>
+    <tr><td>Aashirvaad High Protein Atta, 5 kg</td><td class="num">₹284</td><td class="num">₹317</td><td class="num">₹306</td><td class="good">₹22 cheaper</td></tr>
+    <tr><td>Aashirvaad MP Chakki Atta, 10 kg</td><td class="num">₹460</td><td class="num">₹492</td><td class="num">₹563</td><td class="good">₹32 cheaper</td></tr>
+    <tr><td>Eggoz Protein Plus Eggs, 24</td><td class="num">₹375</td><td class="num">not found</td><td class="num">₹398</td><td class="good">₹23 cheaper</td></tr>
+    <tr><td>Aashirvaad Shudh Chakki Atta, 10 kg</td><td class="num">₹480</td><td class="num">₹458</td><td class="num">not found</td><td class="bad">₹22 dearer</td></tr>
+    <tr><td>Licious White Eggs, 30</td><td class="num">₹477</td><td class="num">not found</td><td class="num">₹447</td><td class="bad">₹30 dearer</td></tr>
+    <tr><td>Aashirvaad Shudh Chakki Atta, 5 kg</td><td class="num">₹249</td><td class="num">₹244</td><td class="num">₹253</td><td class="bad">₹5 dearer</td></tr>
+    <tr><td>Amul Salted Butter, 500 g</td><td class="num">₹325</td><td class="num">₹325</td><td class="num">not found</td><td>Same</td></tr>
+    <tr><td>Maggi 2-Minute Masala, 280 g</td><td class="num">₹60</td><td class="num">₹60</td><td class="num">₹60</td><td>Same</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note">"Not found" means the product did not appear in that app's results for these searches, not that the app never stocks it.</p>
+
+  <h3>Zepto's own brand, Daily Good: is it 20% cheaper?</h3>
+  <p>Zepto's COO has described a rule for its private labels: about 20% cheaper than the nearest indexed brand, 20% more margin, 20% category share (<a href="https://inc42.com/features/bigbasket-inr-4000-cr-private-label-moat-quick-commerce-zepto-brands/">Inc42</a>). If branded staples are price-matched, the house brand is where Zepto can actually be cheaper. Here is Daily Good Chakki Atta (5 kg, ₹202) against every rival 5 kg chakki atta in the scan:</p>
+  <div class="bars" role="img" aria-label="Daily Good discount versus rival 5 kg chakki atta">
+   <div class="bar"><span>Aashirvaad on Zepto (₹249)</span><span class="track"><span class="fill" style="display:block;width:95%"></span></span><span class="val">19% under</span></div>
+   <div class="bar"><span>Aashirvaad on Blinkit (₹244)</span><span class="track"><span class="fill" style="display:block;width:86%"></span></span><span class="val">17% under</span></div>
+   <div class="bar"><span>Fortune on Blinkit (₹227)</span><span class="track"><span class="fill" style="display:block;width:55%"></span></span><span class="val">11% under</span></div>
+   <div class="bar hl"><span>Pillsbury on Blinkit (₹213)</span><span class="track"><span class="fill" style="display:block;width:26%"></span></span><span class="val">5% under</span></div>
+   <div class="bar hl"><span>Pillsbury on Instamart (₹210)</span><span class="track"><span class="fill" style="display:block;width:19%"></span></span><span class="val">4% under</span></div>
+  </div>
+  <p>The same pattern holds for the other packs. Daily Good Sharbati (5 kg, ₹269) is 16% under Aashirvaad Select on Zepto but 3% under Pillsbury Gold on Blinkit. The 10 kg chakki pack (₹398) is 5% under Pillsbury on Blinkit. Against the leading brand on its own shelf, Daily Good clears the bar. Against the cheapest national brand one app away, the gap is ₹8 to ₹11 on a 5 kg bag.</p>
+
+  <h3>What I would take to Zepto's category team</h3>
+  <ol class="actions">
+   <li><b>Fix the few outliers, not the whole shelf.</b> Branded staples are already at parity. Aashirvaad Shudh Chakki 10 kg (₹22 over Blinkit) and Licious 30 eggs (₹30 over Instamart) are the visible exceptions on bulk packs, which are the purchases shoppers compare.</li>
+   <li><b>Measure Daily Good against the cheapest rival anywhere, not the leader on Zepto.</b> The 20% rule is met against Aashirvaad on Zepto but not against Pillsbury on Blinkit or Instamart. That is the comparison a price-checking shopper makes.</li>
+   <li><b>Run this weekly, per neighbourhood.</b> The four staple scans behind this section cost about $2.25 in total. A standing watchlist of the top 100 staple SKUs would flag parity breaks the day they appear.</li>
+  </ol>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <div class="kicker">Portfolio company 2</div>
+  <h2>GlobalBees: where does The Butternut Co. stand?</h2>
+  <p>GlobalBees owns a portfolio of consumer brands. Its core business grew 28% to ₹1,877 Cr in FY26 (<a href="https://compoundingai.in/market-news/firstcry-q4-fy26-earnings-call">Brainbees Q4 FY26</a>). The Butternut Co. makes peanut butter, almond butter, tahini and chocolate spreads, a category where shoppers compare jars side by side. I scanned "peanut butter", "almond butter" and "the butternut co" on the three quick-commerce apps in two Delhi areas, plus Flipkart.</p>
+
+  <h3>Who is on the shelf</h3>
+  <div class="table-wrap"><table>
+   <thead><tr><th>Brand</th><th class="num">Blinkit</th><th class="num">Zepto</th><th class="num">Instamart</th></tr></thead>
+   <tbody>
+    <tr><td>Pintola</td><td class="num">31</td><td class="num">21</td><td class="num">14</td></tr>
+    <tr><td>MyFitness</td><td class="num">24</td><td class="num">18</td><td class="num">30</td></tr>
+    <tr><td>Sundrop</td><td class="num">16</td><td class="num">14</td><td class="num">5</td></tr>
+    <tr><td><b>The Butternut Co.</b></td><td class="num bad">0</td><td class="num">5</td><td class="num bad">0</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note">Listings found across both areas and all three search phrases. Butternut's 5 Zepto listings are two products: chocolate hazelnut spread and tahini. Searching the brand name on Blinkit and Instamart returned no Butternut products.</p>
+
+  <h3>Peanut butter: Butternut's own price would fit the shelf</h3>
+  <div class="bars" role="img" aria-label="Typical peanut butter price per 100 grams by brand">
+   <div class="bar"><span>Sundrop</span><span class="track"><span class="fill" style="display:block;width:49%"></span></span><span class="val">₹29</span></div>
+   <div class="bar"><span>Pintola</span><span class="track"><span class="fill" style="display:block;width:76%"></span></span><span class="val">₹45</span></div>
+   <div class="bar hl"><span>Butternut (own store)</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="val">₹54</span></div>
+   <div class="bar"><span>MyFitness</span><span class="track"><span class="fill" style="display:block;width:93%"></span></span><span class="val">₹55</span></div>
+   <div class="bar"><span>The Whole Truth</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span><span class="val">₹59</span></div>
+  </div>
+  <p class="note">Median listed price per 100 g on the quick-commerce apps. Butternut's figure is its 340 g jar at ₹185 on the GlobalBees store (<a href="https://shop.globalbees.com/products/the-butternut-co-natural-peanut-butter-creamy-340g-tbcupb_340-creamy">source</a>), since it was not listed on the apps.</p>
+  <p>Butternut would sit right next to MyFitness, the most listed brand on Instamart. Price is not the obstacle. Being on the shelf is.</p>
+
+  <h3>The one spread it does list is priced well above the category</h3>
+  <div class="bars" role="img" aria-label="Chocolate hazelnut spread price per 100 grams">
+   <div class="bar"><span>Nutella 350 g (Zepto)</span><span class="track"><span class="fill" style="display:block;width:44%"></span></span><span class="val">₹100</span></div>
+   <div class="bar"><span>Nutella 180 g (Zepto)</span><span class="track"><span class="fill" style="display:block;width:59%"></span></span><span class="val">₹133</span></div>
+   <div class="bar"><span>Gladful 300 g (Instamart)</span><span class="track"><span class="fill" style="display:block;width:70%"></span></span><span class="val">₹158</span></div>
+   <div class="bar"><span>Little Joys 300 g (Instamart)</span><span class="track"><span class="fill" style="display:block;width:73%"></span></span><span class="val">₹166</span></div>
+   <div class="bar hl"><span>Butternut 200 g (Zepto)</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span><span class="val">₹226</span></div>
+  </div>
+  <p>At ₹451 for 200 g, Butternut's hazelnut spread is the most expensive per 100 g in the scan, 1.7 times Nutella's small jar. Its tahini (₹360 for 340 g) had no rival on Zepto at all.</p>
+
+  <h3>What I would take to GlobalBees</h3>
+  <ol class="actions">
+   <li><b>Get the peanut butter onto Blinkit, Zepto and Instamart in Delhi first.</b> The 340 g jar at about ₹54 per 100 g fits between Pintola and MyFitness, the two brands that own this shelf today.</li>
+   <li><b>Give the hazelnut spread an entry point.</b> At ₹226 per 100 g against ₹133 to ₹166 for rivals, a smaller trial pack or a sharper launch price would lower the cost of a first try.</li>
+   <li><b>Use tahini to open doors.</b> No rival tahini appeared in these searches. An uncontested product is an easier first listing on the apps where Butternut is missing.</li>
+  </ol>
+  <div class="callout"><b>Where the two companies meet:</b> Zepto is the only app in this scan carrying Butternut. A portfolio introduction between Zepto's category team and GlobalBees has a concrete agenda: the missing nut butters.</div>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <h2>Why this matters for Lightspeed</h2>
+  <p>Investors usually see a portfolio company's pricing through the monthly deck. This is the outside view, the shelf the customer sees, refreshed whenever you want it. The same tool works for diligence (does the brand's claimed price position hold up across apps?), for portfolio support (which listing or price gap to fix this week) and for re-underwriting before a follow-on round.</p>
+  <p>Everything on this page cost $3.16 in scraping and a few hours of analysis. Once set up, the scans re-run without more manual work.</p>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <h2>Method and limits</h2>
+  <ul class="limits">
+   <li>One day of data, 28 December 2026, from public listings. Prices change often on these apps.</li>
+   <li>Delhi only. Atta covered Greater Kailash, Mayur Vihar Phase 1 and Dwarka. Everything else covered Greater Kailash and Mayur Vihar Phase 1. Blinkit's scraper needs map coordinates, which Scoutwise only has for Delhi today.</li>
+   <li>Up to 20 results per search phrase per app and area. "Not found" means not in those results.</li>
+   <li>Product matching across apps was checked by hand on brand, variant and pack size. Multi-packs were excluded.</li>
+   <li>Amazon did not run (the scraper refused the account) and Flipkart returned only 10 listings, so the national marketplaces are not part of the conclusions.</li>
+   <li>Neighbourhood settings are scraper inputs, not proof of delivery coverage or dark-store density.</li>
+  </ul>
+ </div>
+</section>
+
+<footer>
+ <div class="wrap">Built by Aryan Singh with <a href="https://scoutwise-flame.vercel.app/">Scoutwise</a>. Not affiliated with Lightspeed, Zepto or GlobalBees. Company figures are from the sources linked; all prices are from Scoutwise scans.</div>
+</footer>
+</body>
+</html>

@@ -3,10 +3,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..processors.field_maps import MAX_QUERIES_PER_RUN, build_input, map_item
+from ..processors.field_maps import MAX_QUERIES_PER_RUN, build_input, location_issue, map_item
 
 LOCAL_PLATFORMS = {"blinkit", "zepto", "instamart"}
 SUPPORTED_PLATFORMS = {"blinkit", "zepto", "instamart", "amazon", "flipkart"}
+BLINKIT_MAX_RESULTS = 500  # actor schema maximum for the whole-run maxResults
+
+
+def per_query_limit(cfg: dict[str, Any], depth: int) -> int:
+    """Results requested per phrase (and per locality for quick commerce)."""
+    cap = cfg.get("per_query_cap")
+    return min(depth, int(cap)) if isinstance(cap, (int, float)) and cap > 0 else depth
 
 
 def build_actor_jobs(
@@ -32,45 +39,53 @@ def build_actor_jobs(
         cfg = platform_configs.get(platform)
         if not cfg or not cfg.get("chosen_actor"):
             raise ValueError(f"The {platform} actor is not configured.")
+        if platform in LOCAL_PLATFORMS:
+            for loc in locations:
+                issue = location_issue(platform, loc)
+                if issue:
+                    raise ValueError(issue)
         template = cfg.get("input_template", {})
+        per_query = per_query_limit(cfg, depth)
         query_chunk_size = MAX_QUERIES_PER_RUN.get(platform, len(queries))
         query_groups = [queries[i:i + query_chunk_size] for i in range(0, len(queries), query_chunk_size)]
-        # Zepto accepts multiple service areas in a single actor input.
-        platform_locations = ([locations] if platform == "zepto" else locations) if platform in LOCAL_PLATFORMS else [{}]
-        for location in platform_locations:
-            resolved_locations = location if platform == "zepto" else [location]
-            for resolved in resolved_locations:
-                if platform in LOCAL_PLATFORMS and (not resolved.get("name") or not resolved.get("city")):
-                    raise ValueError("Each selected locality must include its locality and city.")
-                if platform == "blinkit" and (resolved.get("lat") is None or resolved.get("lng") is None):
-                    raise ValueError(f"{resolved.get('name')}, {resolved.get('city')} is missing verified coordinates required by this Blinkit actor. Choose another locality or remove Blinkit.")
+        if platform == "zepto":
+            # Zepto accepts every service area in one run and tags each row with its location.
+            targets: list[Any] = [locations]
+        elif platform in LOCAL_PLATFORMS:
+            targets = list(locations)
+        else:
+            targets = [None]
+        for target in targets:
             for group in query_groups:
-                actor_input = build_input(platform, template, group, resolved_locations[0] if platform == "zepto" else location)
+                first_location = target[0] if platform == "zepto" else (target or {})
+                actor_input = build_input(platform, template, group, first_location)
                 if platform == "zepto":
-                    actor_input["locations"] = [f"{item['name']}, {item.get('city', '')}".strip(", ") for item in resolved_locations]
-                _apply_depth(platform, actor_input, template, depth, len(group))
+                    actor_input["locations"] = [f"{item['name']}, {item.get('city', '')}".strip(", ") for item in target]
+                _apply_depth(platform, actor_input, per_query, len(group), len(target) if platform == "zepto" else 1)
                 jobs.append({
                     "platform": platform,
                     "actor_id": cfg["chosen_actor"],
                     "actor_input": actor_input,
                     "queries": group,
-                    "location": resolved_locations if platform == "zepto" else (location if platform in LOCAL_PLATFORMS else None),
+                    "location": target,
                 })
     return jobs
 
 
-def _apply_depth(platform: str, actor_input: dict[str, Any], template: dict[str, Any], depth: int, query_count: int) -> None:
+def _apply_depth(platform: str, actor_input: dict[str, Any], per_query: int, query_count: int, location_count: int) -> None:
+    """Set each actor's own limit fields so it returns per_query results per phrase (and locality)."""
     if platform == "blinkit":
-        actor_input["maxResults"] = min(depth, int(template.get("maxResults", depth)))
+        # maxResults caps unique products across the whole run, not per query.
+        actor_input["maxResults"] = min(per_query * query_count, BLINKIT_MAX_RESULTS)
     elif platform == "zepto":
-        actor_input["maxItemsPerQuery"] = min(depth, int(template.get("maxItemsPerQuery", depth)))
-        actor_input["maxItems"] = min(depth * query_count, int(template.get("maxItems", depth * query_count)))
+        actor_input["maxItemsPerQuery"] = per_query  # per (keyword x location)
+        actor_input["maxItems"] = per_query * query_count * location_count  # whole run
     elif platform == "instamart":
-        actor_input["maxResults"] = min(depth, int(template.get("maxResults", depth)))
+        actor_input["maxResults"] = per_query  # per search term
     elif platform == "amazon":
-        actor_input["maxResultsPerQuery"] = min(depth, int(template.get("maxResultsPerQuery", depth)))
+        actor_input["maxResultsPerQuery"] = per_query
     elif platform == "flipkart":
-        actor_input["maxProducts"] = min(depth * query_count, int(template.get("maxProducts", depth * query_count)))
+        actor_input["maxProducts"] = per_query * query_count  # whole run
 
 
 def observation_row(user_id: str, run: dict[str, Any], item_index: int, item: dict[str, Any]) -> dict[str, Any]:
